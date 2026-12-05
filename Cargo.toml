@@ -1,6 +1,6 @@
 [package]
 name = "rbtrfs"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2021"
 rust-version = "1.95"
 # pick dependency versions that still build with rust-version

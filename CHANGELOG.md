@@ -3,6 +3,16 @@
 All notable changes are documented here. Entries from 0.1.1 on are generated from
 commit messages when a release is made; see [CONTRIBUTING.md](CONTRIBUTING.md#releasing).
 
+## 0.1.5 - 2026-12-05
+
+### Documentation
+
+- Describe the http-* backend options of rest and OpenDAL
+
+### Fixed
+
+- deps: Update rustic_core to 0.14, rustic_backend to 0.8 and all other dependencies
+
 ## 0.1.4 - 2026-12-05
 
 ### Added
