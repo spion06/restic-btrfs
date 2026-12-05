@@ -3,6 +3,26 @@
 All notable changes are documented here. Entries from 0.1.1 on are generated from
 commit messages when a release is made; see [CONTRIBUTING.md](CONTRIBUTING.md#releasing).
 
+## 0.1.3 - 2026-12-05
+
+### Added
+
+- Write live status and run history from backup and forget
+- Add rbtrfs status
+- Add rbtrfs daemon with optional schedule and control socket
+- Add rbtrfs-tray, a cheese-and-butter tray icon (feature `tray`)
+- Let the daemon recover from a crash without losing the backup
+
+### Documentation
+
+- Daemon, status and tray; example units
+- Rewrite the daemon, status and tray docs for end users
+- Make the style consistent across all pages and the help text
+
+### Fixed
+
+- Show the daemon's profiles in rbtrfs status before their first run
+
 ## 0.1.2 - 2026-10-04
 
 ### Added
