@@ -46,6 +46,9 @@ serde_json = "1"
 glob = "0.3.4"
 clap_complete = "4"
 clap_mangen = "0.3"
+# tray only: one D-Bus stack (zbus 5, which ksni uses), on async-io rather than tokio
+ksni = { version = "0.3.8", default-features = false, features = ["blocking", "async-io"], optional = true }
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"], optional = true }
 
 [dev-dependencies]
 jiff = "0.2"
@@ -56,3 +59,13 @@ testcontainers = { version = "0.28", features = ["blocking"] }
 # that takes seconds per open and made each end-to-end test take ~35s.
 [profile.dev.package."*"]
 opt-level = 3
+
+[features]
+# The tray icon (`rbtrfs-tray`): a StatusNotifierItem for KDE Plasma and other
+# desktops that show one. Off by default so the CLI gains no D-Bus dependencies.
+tray = ["dep:ksni", "dep:zbus"]
+
+[[bin]]
+name = "rbtrfs-tray"
+path = "src/bin/rbtrfs-tray.rs"
+required-features = ["tray"]

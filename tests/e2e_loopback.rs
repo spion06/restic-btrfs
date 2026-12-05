@@ -104,6 +104,11 @@ mod container {
             // scratch images live in RAM: fast, and gone with the container
             .with_mount(Mount::tmpfs_mount("/tmp"))
             .with_env_var("RUST_BACKTRACE", "1")
+            // lowest CPU and disk weights: the tests yield to whatever else runs
+            .with_host_config_modifier(|hc| {
+                hc.cpu_shares = Some(2);
+                hc.blkio_weight = Some(10);
+            })
             .with_startup_timeout(Duration::from_secs(900))
             .with_cmd([
                 exe.to_string_lossy().into_owned(),
