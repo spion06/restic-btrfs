@@ -6,6 +6,7 @@ use rustic_core::{
 };
 
 use crate::config::Profile;
+use crate::status::StatusProgressBars;
 
 pub struct RepoHandle {
     backends: RepositoryBackends,
@@ -34,11 +35,13 @@ impl RepoHandle {
 
     /// Does a repository (a restic `config` file) already exist at the location?
     pub fn exists(&self) -> Result<bool> {
-        Ok(Repository::new(&self.repo_opts, &self.backends)
-            .context("constructing repository")?
-            .config_id()
-            .context("looking for repository config")?
-            .is_some())
+        Ok(
+            Repository::new_with_progress(&self.repo_opts, &self.backends, StatusProgressBars)
+                .context("constructing repository")?
+                .config_id()
+                .context("looking for repository config")?
+                .is_some(),
+        )
     }
 
     /// Open the repository, initializing it only if none exists yet. A wrong
@@ -77,7 +80,7 @@ impl RepoHandle {
         if let Some(level) = self.compression {
             config = config.set_compression(level);
         }
-        Repository::new(&self.repo_opts, &self.backends)?
+        Repository::new_with_progress(&self.repo_opts, &self.backends, StatusProgressBars)?
             .init(&self.creds, &KeyOptions::default(), &config)
             .context("initializing repository")?;
         self.ensure_locks_dir();
@@ -85,7 +88,7 @@ impl RepoHandle {
     }
 
     pub fn open(&self) -> Result<Repository<rustic_core::OpenStatus>> {
-        Repository::new(&self.repo_opts, &self.backends)?
+        Repository::new_with_progress(&self.repo_opts, &self.backends, StatusProgressBars)?
             .open(&self.creds)
             .context("opening repository")
     }

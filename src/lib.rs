@@ -42,6 +42,7 @@ pub mod runid;
 pub mod select;
 pub mod signals;
 pub mod snapshot;
+pub mod status;
 
 /// Are we running as root (`CAP_SYS_ADMIN` proxy)? Subvolume enumeration,
 /// snapshotting and mounting all need it.

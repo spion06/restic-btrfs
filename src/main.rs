@@ -44,26 +44,33 @@ fn main() -> Result<ExitCode> {
     }
 
     rbtrfs::logging::init();
-    rbtrfs::cli::run(cli, profile)?;
-    Ok(exit_code())
+    let result = rbtrfs::cli::run(cli, profile);
+    let code = match &result {
+        Ok(()) => exit_code(),
+        Err(_) => 1,
+    };
+    // Only does something if the command started status reporting.
+    rbtrfs::status::finish(code, result.as_ref().err());
+    result?;
+    Ok(ExitCode::from(code))
 }
 
 /// 0, unless the backup engine skipped entries. Files that vanished while a live
 /// directory was read give 3, like restic. Anything else that could not be read means
 /// the backup is incomplete, which is a failure.
-fn exit_code() -> ExitCode {
+fn exit_code() -> u8 {
     let (gone, bad) = (rbtrfs::logging::vanished(), rbtrfs::logging::unreadable());
     if bad > 0 {
         eprintln!("rbtrfs: error: {bad} file(s) could not be read; the backup is incomplete");
-        return ExitCode::from(1);
+        return 1;
     }
     if gone > 0 {
         eprintln!(
             "rbtrfs: {gone} file(s) vanished while they were being read; the rest was backed up"
         );
-        return ExitCode::from(3);
+        return 3;
     }
-    ExitCode::SUCCESS
+    0
 }
 
 fn command_name(c: &Command) -> &'static str {

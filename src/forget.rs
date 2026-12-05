@@ -115,6 +115,7 @@ pub fn run(profile: &Profile, prune: bool, instant_delete: bool, dry_run: bool) 
     };
     let keep = retention.to_keep_options()?;
 
+    crate::status::phase(crate::status::Phase::Forget);
     let handle = RepoHandle::from_profile(profile)?;
     let repo = handle.open()?;
     let snaps = repo.get_all_snapshots().context("listing snapshots")?;
@@ -143,6 +144,7 @@ pub fn run(profile: &Profile, prune: bool, instant_delete: bool, dry_run: bool) 
         repo.delete_snapshots(&ids).context("removing snapshots")?;
     }
     if prune {
+        crate::status::phase(crate::status::Phase::Prune);
         if instant_delete {
             eprintln!(
                 "rbtrfs: warning: --instant-delete skips rustic's two-phase pruning; make sure no \

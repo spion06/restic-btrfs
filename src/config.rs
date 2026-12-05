@@ -130,6 +130,12 @@ pub struct Profile {
     #[serde(default)]
     pub report_excluded: bool,
 
+    /// Write live status and run history for `rbtrfs status` and the tray icon
+    /// (`/run/rbtrfs-status`, `/var/lib/rbtrfs`). While it is on, the backup also
+    /// measures the size of what it reads, to show a percentage.
+    #[serde(default = "default_true")]
+    pub status: bool,
+
     /// Tags to set on the merged snapshot.
     #[serde(default = "default_tags")]
     pub tags: Vec<String>,

@@ -337,6 +337,11 @@ pub fn run(cli: Cli, loaded: Option<crate::config::Profile>) -> Result<()> {
             let outcome = backup::run(&p, *dry_run, !*no_scan, auto_init, *report_excluded)
                 .context("backup run")?;
             if !*dry_run {
+                crate::status::summary(crate::status::Summary {
+                    merged_id: Some(outcome.merged.id.to_string()),
+                    parts: outcome.parts,
+                    gc_deleted: outcome.gc_deleted,
+                });
                 println!(
                     "done: run {} — {} part(s), merged {}, {} local snapshot(s) gc'd",
                     outcome.run_id, outcome.parts, outcome.merged.id, outcome.gc_deleted
@@ -429,6 +434,9 @@ pub fn run(cli: Cli, loaded: Option<crate::config::Profile>) -> Result<()> {
                 }
             }
             let _lock = crate::lock::acquire()?;
+            if p.status && !*dry_run {
+                crate::status::start(&p.name, "forget");
+            }
             crate::forget::run(&p, *prune, *instant_delete, *dry_run)
         }
     }

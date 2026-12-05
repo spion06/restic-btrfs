@@ -287,8 +287,36 @@ impl Fx {
 
     fn cmd(&self, args: &[&str]) -> Command {
         let mut c = Command::new(env!("CARGO_BIN_EXE_rbtrfs"));
-        c.env("RBTRFS_CONFIG", &self.cfg).args(args);
+        // status and history stay inside the fixture, never in the host's /run, /var/lib
+        c.env("RBTRFS_CONFIG", &self.cfg)
+            .env("RBTRFS_STATUS_DIR", self.status_dir())
+            .env("RBTRFS_STATE_DIR", self.state_dir())
+            .args(args);
         c
+    }
+
+    fn status_dir(&self) -> PathBuf {
+        self.base().join("status")
+    }
+
+    fn state_dir(&self) -> PathBuf {
+        self.base().join("state")
+    }
+
+    /// The live status file, as JSON (`Null` if there is none).
+    fn status(&self) -> serde_json::Value {
+        fs::read(self.status_dir().join("default.json"))
+            .map(|b| serde_json::from_slice(&b).unwrap())
+            .unwrap_or(serde_json::Value::Null)
+    }
+
+    /// The recorded runs, oldest first.
+    fn history(&self) -> Vec<serde_json::Value> {
+        fs::read_to_string(self.state_dir().join("history-default.jsonl"))
+            .unwrap_or_default()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect()
     }
 
     fn run(&self, args: &[&str]) -> Output {
@@ -1259,6 +1287,113 @@ fn sigkill_mid_run_leaks_no_mounts_and_gc_reclaims_the_snapshots() {
     fx.ok(&["gc", "--keep-local", "0"]);
     assert!(fx.local_runs(a).is_empty());
     assert_eq!(mounts_before, host_mounts());
+}
+
+#[test]
+fn status_and_history_follow_runs() {
+    e2e!();
+    let fx = Fx::new("status", &["@a"]);
+    let a = &fx.mounts[0];
+    fs::write(a.join("f.bin"), vec![7u8; 300_000]).unwrap();
+    fx.write_cfg(
+        &fx.mounts.clone(),
+        "[profile.default.retention]\nkeep_last = 5\n[profile.default.hooks]\npre = [\"sleep 2\"]\n",
+    );
+
+    // while a pre-hook runs, the status shows the live run
+    let child = fx
+        .cmd(&["backup"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    wait_until(20, "the snapshot phase", || {
+        fx.status()["phase"] == "snapshot"
+    });
+    let live = fx.status();
+    assert_eq!(live["pid"], child.id());
+    assert_eq!(live["command"], "backup");
+    assert!(live["run_id"].is_string(), "{live}");
+
+    // a second run is turned away by the lock and must not touch that status
+    let busy = fx.run(&["backup"]);
+    assert!(!busy.status.success());
+    assert_eq!(fx.status()["pid"], child.id());
+
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let done = fx.status();
+    assert_eq!(done["phase"], "done", "{done}");
+    assert_eq!(done["outcome"], "success");
+    assert_eq!(done["exit_code"], 0);
+    assert_eq!(done["summary"]["parts"], 1);
+    let h = fx.history();
+    assert_eq!(h.len(), 1, "the refused run is not recorded: {h:?}");
+    assert_eq!(h[0]["outcome"], "success");
+    assert_eq!(h[0]["run_id"], done["run_id"]);
+    let merged = h[0]["summary"]["merged_id"].as_str().unwrap();
+    assert!(
+        fx.restic(&["snapshots", "--json"]).contains(merged),
+        "history names the merged snapshot"
+    );
+
+    // the files are readable by everyone
+    use std::os::unix::fs::PermissionsExt;
+    let mode = fs::metadata(fx.status_dir().join("default.json"))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o644);
+
+    // forget is recorded too
+    fx.ok(&["forget", "--prune"]);
+    let h = fx.history();
+    assert_eq!(h.len(), 2);
+    assert_eq!(h[1]["command"], "forget");
+    assert_eq!(h[1]["outcome"], "success");
+
+    // a failing run records its error
+    fx.write_cfg(
+        &fx.mounts.clone(),
+        "[profile.default.hooks]\npre = [\"false\"]\n",
+    );
+    assert!(!fx.run(&["backup"]).status.success());
+    let h = fx.history();
+    assert_eq!(h[2]["outcome"], "failed");
+    assert!(h[2]["error"].as_str().unwrap().contains("hook"), "{}", h[2]);
+
+    // a killed run is recorded as interrupted by the next one
+    fx.write_cfg(
+        &fx.mounts.clone(),
+        "[profile.default.hooks]\npost = [\"sleep 3\"]\n",
+    );
+    let mut child = fx
+        .cmd(&["backup"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let pid = child.id();
+    wait_until(20, "the snapshot phase", || {
+        let s = fx.status();
+        s["pid"] == pid && s["phase"] == "snapshot"
+    });
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert_eq!(fx.status()["phase"], "snapshot", "left behind by the kill");
+    std::thread::sleep(Duration::from_millis(3500)); // the orphaned hook
+    fx.write_cfg(&fx.mounts.clone(), "");
+    fx.ok(&["backup"]);
+    let h = fx.history();
+    let outcomes: Vec<&str> = h.iter().map(|r| r["outcome"].as_str().unwrap()).collect();
+    assert_eq!(
+        outcomes,
+        ["success", "success", "failed", "interrupted", "success"]
+    );
+
+    // a dry run writes nothing
+    fx.ok(&["backup", "--dry-run", "--no-scan"]);
+    assert_eq!(fx.history().len(), 5);
 }
 
 /// A file whose content proves its own integrity: `<len>:<fnv64>\n<body>`.

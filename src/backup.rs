@@ -20,6 +20,7 @@ use crate::rootmeta;
 use crate::runid;
 use crate::select::{self, FilesystemSelection};
 use crate::snapshot::{self, GcReport, LocalRetention, SnapJob, StagingArea};
+use crate::status::{self, Phase};
 
 pub struct RunOutcome {
     pub run_id: String,
@@ -76,6 +77,10 @@ pub fn run(
     }
 
     let _lock = lock::acquire()?;
+    // Only after the lock: a run turned away must not overwrite the running one's status.
+    if profile.status {
+        status::start(&profile.name, "backup");
+    }
 
     // Prepare staging for every filesystem, then plan every snapshot job, so the
     // burst covers all subvolumes with no I/O interleaved. Run ids have one-second
@@ -102,6 +107,7 @@ pub fn run(
         }
         secs += 1;
     };
+    status::run_id(&run_id);
     let staged: Vec<(StagingArea, Vec<SnapJob>)> = areas.into_iter().zip(planned).collect();
     let all_jobs: Vec<SnapJob> = staged.iter().flat_map(|(_, j)| j.clone()).collect();
 
@@ -140,6 +146,7 @@ pub fn run(
     let upload = || -> Result<(Vec<SnapshotFile>, SnapshotFile)> {
         // --- consistency window ---
         // Post-hooks always run, and termination signals are deferred until they have.
+        status::phase(Phase::Snapshot);
         let burst_time = hooks::window(&profile.hooks, || {
             snapshot::burst(&btrfs, &all_jobs).context("snapshot burst")?;
             // The instant the data represents. `SnapshotFile::default()` stamps "now".
@@ -162,12 +169,15 @@ pub fn run(
         }
 
         // --- back up each read-only snapshot, recording the real mount point ---
-        let backup_part = |key: &str,
+        let total_parts = all_jobs.len() + extras.paths.len();
+        let backup_part = |index: usize,
+                           key: &str,
                            read_path: &Path,
                            record_path: &Path,
                            globs: Vec<String>,
                            one_file_system: bool|
          -> Result<SnapshotFile> {
+            status::part(index + 1, total_parts, record_path);
             // Re-open per part: the in-memory index must see the trees written so far.
             let repo = handle
                 .open()?
@@ -206,6 +216,7 @@ pub fn run(
         for (job, excl) in all_jobs.iter().zip(job_excludes) {
             // Read from the SNAPSHOT (dest), never the live subvolume (src).
             parts.push(backup_part(
+                parts.len(),
                 &job.key,
                 &job.dest,
                 &job.record_path,
@@ -217,6 +228,7 @@ pub fn run(
         // They stay on their own filesystem, like the dry run does.
         for (extra, excl) in extras.paths.iter().zip(extra_excludes) {
             parts.push(backup_part(
+                parts.len(),
                 &extra.key,
                 &extra.path,
                 &extra.path,
@@ -226,6 +238,7 @@ pub fn run(
         }
 
         // --- merge into one snapshot (re-open so the index sees the new trees) ---
+        status::phase(Phase::Merging);
         let repo = handle.open()?.to_indexed().context("indexing for merge")?;
         // rustic stores the backup roots with default metadata; keep the real ones.
         let roots: rootmeta::Roots = all_jobs
@@ -280,6 +293,7 @@ pub fn run(
     };
 
     // --- GC local snapshot sets (this profile's subvolumes only) ---
+    status::phase(Phase::Gc);
     let mut report = GcReport::default();
     for ((area, jobs), sel) in staged.iter().zip(&resolution.selections) {
         let keys: Vec<String> = jobs.iter().map(|j| j.key.clone()).collect();
