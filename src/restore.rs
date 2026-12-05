@@ -101,7 +101,7 @@ fn locate_in<S: IndexedTree>(
 /// `ls`: print the entries below `path` in a snapshot.
 pub fn ls(profile: &Profile, snapshot: &str, path: &Path, host: &HostFilter) -> Result<()> {
     let handle = RepoHandle::from_profile(profile)?;
-    let repo = handle.open()?.to_indexed().context("indexing repository")?;
+    let repo = handle.open_indexed(|r| r.to_indexed())?;
     let node = locate(&repo, snapshot, path, host)?;
     let base = path.to_string_lossy().trim_matches('/').to_string();
 
@@ -141,7 +141,7 @@ fn kind(n: &Node) -> char {
 /// `dump`: write one file's contents to stdout.
 pub fn dump(profile: &Profile, snapshot: &str, path: &Path, host: &HostFilter) -> Result<()> {
     let handle = RepoHandle::from_profile(profile)?;
-    let repo = handle.open()?.to_indexed().context("indexing repository")?;
+    let repo = handle.open_indexed(|r| r.to_indexed())?;
     let node = locate(&repo, snapshot, path, host)?;
     if !node.is_file() {
         bail!(
@@ -174,7 +174,7 @@ pub fn restore(
     use crate::btrfs::{BtrfsOps, LibBtrfsUtil};
 
     let handle = RepoHandle::from_profile(profile)?;
-    let repo = handle.open()?.to_indexed().context("indexing repository")?;
+    let repo = handle.open_indexed(|r| r.to_indexed())?;
     let (snap, node) = locate_in(&repo, snapshot, subvol, host)?;
 
     let created = if as_subvolume {

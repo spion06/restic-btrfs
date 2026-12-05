@@ -179,10 +179,7 @@ pub fn run(
          -> Result<SnapshotFile> {
             status::part(index + 1, total_parts, record_path);
             // Re-open per part: the in-memory index must see the trees written so far.
-            let repo = handle
-                .open()?
-                .to_indexed_ids()
-                .context("indexing repository")?;
+            let repo = handle.open_indexed(|r| r.to_indexed_ids())?;
             let mut snap = SnapshotOptions::default()
                 .label(format!("rbtrfs-part:{key}"))
                 .add_tags("rbtrfs:part")?
@@ -239,7 +236,7 @@ pub fn run(
 
         // --- merge into one snapshot (re-open so the index sees the new trees) ---
         status::phase(Phase::Merging);
-        let repo = handle.open()?.to_indexed().context("indexing for merge")?;
+        let repo = handle.open_indexed(|r| r.to_indexed())?;
         // rustic stores the backup roots with default metadata; keep the real ones.
         let roots: rootmeta::Roots = all_jobs
             .iter()
