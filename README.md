@@ -54,6 +54,30 @@ exclude       = ["**/.cache", "*.tmp"]
     rbtrfs snapshots               # list backups
     sudo rbtrfs restore latest --subvol /home --target /mnt/restore
 
+## Status, daemon and tray icon
+
+Every backup records what it is doing, so you can check on it without root:
+
+    $ rbtrfs status
+    profile default
+      running:     backing up /home (2/4) — 37%, 1.2 GB of 3.3 GB (started 3m 12s ago, pid 4711)
+      last backup: succeeded 1h 58m ago (took 41s), snapshot 3fa9c1d2
+      next backup: in 2m 4s (daemon)
+
+Schedule backups with a systemd timer ([usage](docs/usage.md#schedule)), or let
+`rbtrfs daemon` do it:
+
+```toml
+[daemon]
+interval      = "1h"
+control_group = "wheel"   # who may start and cancel backups from the tray
+```
+
+`rbtrfs-tray` (built with `--features tray`) puts a wedge of cheese in the system
+tray, and a block of butter while a backup runs, with its progress, the last and next
+backup, and "Back up now" and "Cancel" in its menu. Example units are in `contrib/`.
+See [daemon, status and tray](docs/daemon.md).
+
 ## Installation and documentation
 
 - [Documentation site](https://spion06.github.io/restic-btrfs/)
@@ -64,6 +88,7 @@ exclude       = ["**/.cache", "*.tmp"]
 - [Filtering](docs/filtering.md)
 - [Repository](docs/repository.md)
 - [Maintenance and safety](docs/maintenance.md)
+- [Daemon, status and tray](docs/daemon.md)
 - [Command reference](docs/commands/index.md)
 - [Architecture](docs/architecture.md)
 - [Contributing](CONTRIBUTING.md) and [changelog](CHANGELOG.md)

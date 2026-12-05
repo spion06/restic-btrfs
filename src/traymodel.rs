@@ -133,7 +133,8 @@ impl Snapshot {
                     }
                 }
             }
-            if let Some((t, by)) = self.next_run(&o.profile) {
+            // while a backup runs, the next one is counted from its end
+            if let Some((t, by)) = self.next_run(&o.profile).filter(|_| o.running.is_none()) {
                 out.push(match t.checked_sub(self.now) {
                     Some(left) if left > 0 => {
                         format!("{prefix}next backup in {} ({by})", status::duration(left))
@@ -350,6 +351,18 @@ mod tests {
             ..DaemonStatus::default()
         });
         assert_eq!(s.lines()[1], "next backup in 1m 0s (daemon)");
+    }
+
+    #[test]
+    fn no_next_backup_is_shown_while_one_runs() {
+        let now = 100 * H;
+        let mut s = snap(vec![], true, now);
+        s.timer_next = Some(now);
+        assert!(
+            s.lines().iter().all(|l| !l.contains("next backup")),
+            "{:?}",
+            s.lines()
+        );
     }
 
     #[test]

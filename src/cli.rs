@@ -500,18 +500,28 @@ fn confirm_unsafe(
 
 fn status_cmd(profile: Option<&str>, json: bool) -> Result<()> {
     use crate::status;
+    // `None`: no daemon is running, which is fine (a timer may schedule instead)
+    let daemon = crate::daemon::proto::request(&crate::daemon::proto::Request::Status)
+        .ok()
+        .and_then(|r| r.daemon);
     let profiles = match profile {
         Some(p) => vec![p.to_string()],
-        None => status::known_profiles(),
+        None => {
+            // profiles that have run, plus the daemon's, which may not have yet
+            let mut v = status::known_profiles();
+            for p in daemon.iter().flat_map(|d| &d.profiles) {
+                if !v.contains(&p.profile) {
+                    v.push(p.profile.clone());
+                }
+            }
+            v.sort();
+            v
+        }
     };
     let overviews = profiles
         .iter()
         .map(|p| status::Overview::load(p))
         .collect::<Result<Vec<_>>>()?;
-    // `None`: no daemon is running, which is fine (a timer may schedule instead)
-    let daemon = crate::daemon::proto::request(&crate::daemon::proto::Request::Status)
-        .ok()
-        .and_then(|r| r.daemon);
     if json {
         let out = serde_json::json!({ "profiles": overviews, "daemon": daemon });
         println!("{}", serde_json::to_string_pretty(&out)?);
@@ -548,8 +558,10 @@ fn status_cmd(profile: Option<&str>, json: bool) -> Result<()> {
                 );
             }
         }
+        // while a backup runs, the next one is counted from its end
         if let Some(next) = daemon
             .as_ref()
+            .filter(|_| o.running.is_none())
             .and_then(|d| d.profiles.iter().find(|s| s.profile == o.profile))
             .and_then(|s| s.next_run)
         {
