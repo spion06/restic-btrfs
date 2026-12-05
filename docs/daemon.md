@@ -74,8 +74,31 @@ backup is retried after `retry_after` instead. When the daemon starts and a back
 overdue (the machine was off, say), it runs after `startup_delay`. The daemon keeps no
 state of its own, so a restart loses nothing.
 
-`systemctl reload rbtrfs-daemon` (SIGHUP) reads the config again. Stopping the daemon
-(SIGTERM) stops a running backup after its post hooks and then exits.
+`systemctl reload rbtrfs-daemon` (SIGHUP) reads the config again.
+
+### Crashes and restarts
+
+Under systemd, the daemon starts each run in a transient scope of its own,
+`rbtrfs-backup-<profile>.scope` (or `rbtrfs-forget-…`), outside the daemon's
+cgroup. That scope carries the profile's `cpu_weight` and `io_weight`.
+Because of it, a daemon that crashes, is stopped or is restarted leaves a running
+backup alone. Without the scope, systemd would kill the backup along with the
+daemon, possibly between a pre hook and its post hook. `Restart=on-failure` in the
+unit brings the daemon back, and the new daemon:
+
+- finds the run through its status file, reports it as running (to `rbtrfs status`
+  and the tray) and does not start another one;
+- can still cancel it;
+- runs the `forget --prune` that follows a backup, once the backup is done. Whether
+  one is still owed comes from the history, where runs the daemon started are
+  marked `started_by: daemon`;
+- records a run that died meanwhile as interrupted, and retries it after
+  `retry_after`.
+
+So `systemctl restart rbtrfs-daemon`, after an upgrade for instance, does not throw
+away a backup that is half done. To stop a backup, cancel it from the tray, or
+`systemctl stop rbtrfs-backup-<profile>.scope`. Its post hooks still run. At
+shutdown, systemd stops the scope the same way.
 
 ### The [daemon] table
 
@@ -122,8 +145,9 @@ hooks. It also cancels a run the daemon did not start, such as one from the time
     sudo systemctl daemon-reload
     sudo systemctl enable --now rbtrfs-daemon.service
 
-The unit sets low CPU and I/O weights for the backups it starts. Edit the path to
-`rbtrfs` if it is not in `/usr/local/bin`.
+The backups the daemon starts get the profile's priority settings (`nice`,
+`io_priority`, `cpu_weight`, `io_weight`), the same as a run from a shell. Edit the
+path to `rbtrfs` if it is not in `/usr/local/bin`.
 
 ## The tray icon
 

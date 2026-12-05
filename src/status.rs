@@ -201,6 +201,9 @@ pub struct Status {
     pub exit_code: Option<u8>,
     pub error: Option<String>,
     pub summary: Option<Summary>,
+    /// `daemon` for runs `rbtrfs daemon` started; unset otherwise.
+    #[serde(default)]
+    pub started_by: Option<String>,
 }
 
 impl Status {
@@ -234,6 +237,7 @@ impl Status {
             error: self.error.clone(),
             warnings: self.warnings,
             summary: self.summary.clone(),
+            started_by: self.started_by.clone(),
         }
     }
 }
@@ -252,13 +256,24 @@ pub struct Record {
     pub error: Option<String>,
     pub warnings: usize,
     pub summary: Option<Summary>,
+    #[serde(default)]
+    pub started_by: Option<String>,
 }
 
-/// Is `pid` a running rbtrfs process? (A recycled pid running something else is not.)
+/// Is `pid` a running rbtrfs process? A recycled pid running something else is not,
+/// nor a zombie: a process that has died but that nobody has reaped yet.
 pub fn pid_is_rbtrfs(pid: u32) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/comm"))
-        .map(|c| c.trim_end() == "rbtrfs")
-        .unwrap_or(false)
+    std::fs::read_to_string(format!("/proc/{pid}/stat"))
+        .is_ok_and(|stat| stat_is_live_rbtrfs(&stat))
+}
+
+/// `/proc/PID/stat` is `pid (comm) state ...`; comm may itself contain parentheses.
+fn stat_is_live_rbtrfs(stat: &str) -> bool {
+    let (Some(open), Some(close)) = (stat.find('('), stat.rfind(')')) else {
+        return false;
+    };
+    let state = stat[close + 1..].trim_start().chars().next();
+    &stat[open + 1..close] == "rbtrfs" && !matches!(state, Some('Z' | 'X') | None)
 }
 
 /// The last status written for `profile`, if any.
@@ -541,6 +556,7 @@ pub fn start(profile: &str, command: &str) {
                 command: command.to_string(),
                 started_at: t,
                 updated_at: t,
+                started_by: std::env::var("RBTRFS_STARTED_BY").ok(),
                 ..Status::default()
             },
             last_write: None,
@@ -885,6 +901,20 @@ mod tests {
         assert_eq!(duration(192), "3m 12s");
         assert_eq!(duration(7500), "2h 5m");
         assert_eq!(duration(4 * 86400 + 3 * 3600), "4d 3h");
+    }
+
+    #[test]
+    fn zombies_and_other_programs_are_not_live_runs() {
+        assert!(stat_is_live_rbtrfs("4711 (rbtrfs) S 1 4711 4711 0 -1"));
+        assert!(stat_is_live_rbtrfs("4711 (rbtrfs) D 1"));
+        assert!(!stat_is_live_rbtrfs("4711 (rbtrfs) Z 1"));
+        assert!(!stat_is_live_rbtrfs("4711 (bash) S 1"));
+        assert!(!stat_is_live_rbtrfs("4711 (rbtrfs (x)) S 1"));
+        assert!(!stat_is_live_rbtrfs("garbage"));
+        assert!(
+            pid_is_rbtrfs(std::process::id())
+                == (std::fs::read_to_string("/proc/self/comm").unwrap().trim() == "rbtrfs")
+        );
     }
 
     #[test]

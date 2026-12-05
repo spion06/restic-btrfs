@@ -1542,6 +1542,95 @@ fn daemon_runs_backups_on_request_on_schedule_and_cancels() {
     daemon.wait().unwrap();
 }
 
+#[test]
+fn a_new_daemon_takes_over_after_a_crash() {
+    e2e!();
+    let fx = Fx::new("daemon-crash", &["@a"]);
+    fs::write(fx.mounts[0].join("f"), b"data").unwrap();
+    let marker = fx.base().join("post-ran");
+    fx.write_cfg(
+        &fx.mounts.clone(),
+        &format!(
+            "[profile.default.retention]\nkeep_last = 3\n[profile.default.hooks]\n\
+             pre = [\"sleep 4\"]\npost = [\"touch '{}'\"]\n[daemon]\nstartup_delay = \"0s\"\n",
+            marker.display()
+        ),
+    );
+    // a zombie (in the container nobody reaps orphans) counts as dead
+    let alive = |pid: u64| {
+        fs::read_to_string(format!("/proc/{pid}/stat"))
+            .is_ok_and(|s| !s.rsplit_once(')').unwrap().1.trim_start().starts_with('Z'))
+    };
+
+    // --- the daemon dies mid-backup: the backup carries on ---
+    let mut daemon = start_daemon(&fx);
+    assert_eq!(daemon_request(&fx, r#"{"cmd":"backup_now"}"#)["ok"], true);
+    wait_until(20, "the backup", || fx.status()["phase"] == "snapshot");
+    let st = fx.status();
+    assert_eq!(st["started_by"], "daemon", "{st}");
+    let pid = st["pid"].as_u64().unwrap();
+    if Path::new("/run/systemd/system").exists() {
+        // under systemd the run has a scope of its own, outside the daemon's cgroup
+        let cg = fs::read_to_string(format!("/proc/{pid}/cgroup")).unwrap();
+        assert!(cg.contains("rbtrfs-backup-default.scope"), "{cg}");
+    }
+    daemon.kill().unwrap(); // SIGKILL: a crash
+    daemon.wait().unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(alive(pid), "the backup survived the daemon");
+
+    // --- a new daemon finds it, does not start another, and runs the owed forget ---
+    let mut daemon = start_daemon(&fx);
+    let st = daemon_request(&fx, r#"{"cmd":"status"}"#);
+    assert_eq!(st["daemon"]["running"]["pid"], pid, "{st}");
+    assert_eq!(st["daemon"]["running"]["external"], true);
+    let again = daemon_request(&fx, r#"{"cmd":"backup_now"}"#);
+    assert_eq!(again["message"], "already running or queued", "{again}");
+    wait_until(60, "backup and the owed forget", || fx.history().len() >= 2);
+    assert_eq!(outcomes(&fx), ["backup success", "forget success"]);
+    assert_eq!(fx.history()[0]["started_by"], "daemon");
+    assert!(marker.exists(), "post hook ran");
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(fx.history().len(), 2, "nothing else was started");
+
+    // --- the daemon and its backup both die: the next daemon records it ---
+    assert_eq!(daemon_request(&fx, r#"{"cmd":"backup_now"}"#)["ok"], true);
+    wait_until(20, "the second backup", || {
+        let s = fx.status();
+        s["phase"] == "snapshot" && s["pid"] != pid
+    });
+    let pid2 = fx.status()["pid"].as_u64().unwrap();
+    daemon.kill().unwrap();
+    daemon.wait().unwrap();
+    kill("KILL", pid2 as u32);
+    wait_until(10, "the backup to die", || !alive(pid2));
+    std::thread::sleep(Duration::from_millis(4500)); // the orphaned pre hook
+    let mut daemon = start_daemon(&fx);
+    wait_until(10, "the interrupted run in the history", || {
+        fx.history().len() >= 3
+    });
+    assert_eq!(outcomes(&fx)[2], "backup interrupted");
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(
+        fx.history().len(),
+        3,
+        "no forget after an interrupted backup"
+    );
+
+    // --- stopping the daemon leaves a running backup alone ---
+    assert_eq!(daemon_request(&fx, r#"{"cmd":"backup_now"}"#)["ok"], true);
+    wait_until(20, "the third backup", || {
+        let s = fx.status();
+        s["phase"] == "snapshot" && s["pid"] != pid2
+    });
+    let pid3 = fx.status()["pid"].as_u64().unwrap();
+    kill("TERM", daemon.id());
+    assert!(daemon.wait().unwrap().success());
+    assert!(alive(pid3), "the backup outlives a stopped daemon");
+    wait_until(30, "the third backup to finish", || fx.history().len() >= 4);
+    assert_eq!(outcomes(&fx)[3], "backup success");
+}
+
 /// A file whose content proves its own integrity: `<len>:<fnv64>\n<body>`.
 fn fnv(data: &[u8]) -> u64 {
     data.iter().fold(0xcbf29ce484222325u64, |h, b| {

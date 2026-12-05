@@ -13,12 +13,11 @@ Wants=network-online.target
 Type=simple
 ExecStart=/usr/local/bin/rbtrfs daemon
 ExecReload=/bin/kill -HUP $MAINPID
-# On stop, signal only the daemon. It passes SIGTERM on to a running backup, which
-# finishes its post hooks before it exits; the default would signal the hooks too.
-KillMode=mixed
-TimeoutStopSec=10min
+# Each backup runs in a scope of its own (rbtrfs-backup-<profile>.scope), so
+# stopping, restarting or a crash of the daemon leaves it running; the next daemon
+# picks it up. Cancel a backup from the tray, or stop its scope.
 Restart=on-failure
-RestartSec=30s
+RestartSec=10s
 # Status and history for `rbtrfs status` and the tray. Kept when the daemon stops,
 # because backups run from a timer or a shell write there too.
 RuntimeDirectory=rbtrfs-status
@@ -26,11 +25,9 @@ RuntimeDirectoryMode=0755
 RuntimeDirectoryPreserve=yes
 StateDirectory=rbtrfs
 StateDirectoryMode=0755
-# Backups started by the daemon run in this unit's cgroup: keep them out of the way
-# of other programs (see Priority in the configuration page).
+# The daemon itself is idle nearly all the time. The backups it starts get the
+# profile's priority settings (nice, io_priority, cpu_weight, io_weight).
 Nice=10
-CPUWeight=20
-IOWeight=20
 
 [Install]
 WantedBy=multi-user.target

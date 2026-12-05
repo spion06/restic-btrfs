@@ -110,8 +110,9 @@ pub enum Command {
     /// scheduling. The tray icon and `rbtrfs status` talk to it over
     /// `/run/rbtrfs-status/control.sock`.
     ///
-    /// Needs root. SIGHUP reloads the config; SIGTERM stops a running backup
-    /// (after its post hooks) and exits.
+    /// Needs root. SIGHUP reloads the config. SIGTERM ends the daemon but leaves a
+    /// running backup alone (it has a systemd scope of its own); the next daemon
+    /// picks it up, also after a crash.
     Daemon,
     /// Show whether a backup is running, its progress, and how the last ones went.
     ///

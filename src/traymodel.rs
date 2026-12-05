@@ -253,6 +253,7 @@ mod tests {
             error: None,
             warnings: 0,
             summary: None,
+            started_by: None,
         }
     }
 
