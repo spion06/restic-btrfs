@@ -11,7 +11,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-Rust 1.91 or newer, plus `pkg-config`, libclang and the `libbtrfsutil` headers from
+Rust 1.95 or newer, plus `pkg-config`, libclang and the `libbtrfsutil` headers from
 btrfs-progs 6.8 or newer (see [Install](docs/install.md#from-source) if your
 distribution's are older).
 

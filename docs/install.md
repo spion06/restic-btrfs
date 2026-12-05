@@ -22,7 +22,7 @@ Ubuntu 22.04, RHEL 9 and anything more recent. `mount(8)` is only needed if you 
 
 ## From source
 
-You need Rust 1.91 or newer, `pkg-config`, libclang and the `libbtrfsutil` headers
+You need Rust 1.95 or newer, `pkg-config`, libclang and the `libbtrfsutil` headers
 from btrfs-progs 6.8 or newer. Debian 13 and Ubuntu 25.10 or newer package those as
 `libbtrfsutil-dev`. On older distributions the packaged header is too old for the Rust
 bindings. `.github/scripts/install-libbtrfsutil.sh` builds and installs a current

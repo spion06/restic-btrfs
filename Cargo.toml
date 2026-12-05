@@ -2,7 +2,9 @@
 name = "rbtrfs"
 version = "0.1.4"
 edition = "2021"
-rust-version = "1.91"
+rust-version = "1.95"
+# pick dependency versions that still build with rust-version
+resolver = "3"
 default-run = "rbtrfs"
 description = "Consistent multi-subvolume btrfs snapshot backups into a restic-format repository"
 license = "MIT OR Apache-2.0"
@@ -34,11 +36,11 @@ path = "spikes/full_spine.rs"
 
 [dependencies]
 log = "0.4"
-rustic_core = "0.13"
-rustic_backend = "0.7"
+rustic_core = "0.14"
+rustic_backend = "0.8"
 anyhow = "1"
 tempfile = "3"
-nix = { version = "0.31.3", features = ["mount", "sched", "fs", "user", "hostname", "signal", "socket"] }
+nix = { version = "0.32.0", features = ["mount", "sched", "fs", "user", "hostname", "signal", "socket"] }
 libbtrfsutil = "0.8.0"
 clap = { version = "4.6.6", features = ["derive"] }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -53,7 +55,7 @@ zbus = { version = "5", default-features = false, features = ["async-io", "block
 
 [dev-dependencies]
 jiff = "0.2"
-nix = { version = "0.31.3", features = ["user"] }
+nix = { version = "0.32.0", features = ["user"] }
 testcontainers = { version = "0.28", features = ["blocking"] }
 
 # rustic_core derives the repository key with scrypt on every open; unoptimised
