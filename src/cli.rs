@@ -42,6 +42,8 @@ impl Cli {
             // status reads only the world-readable status files, never the config
             // (which is usually root-only)
             Discover { .. } | Completions { .. } | Man | Gendocs { .. } | Status { .. } => Ok(None),
+            // loads the whole config itself, and again on SIGHUP
+            Daemon => Ok(None),
             Backup { profile, .. }
             | Snapshots { profile, .. }
             | Restore { profile, .. }
@@ -99,6 +101,18 @@ pub enum Command {
         #[arg(long)]
         report_excluded: bool,
     },
+    /// Run as a service: start backups on a schedule or on request.
+    ///
+    /// Starts `rbtrfs backup` (then `rbtrfs forget --prune`) for the profiles in the
+    /// config's `[daemon]` table every `interval`, counting from the last backup,
+    /// whoever started it. Without an `interval` it schedules nothing and only runs
+    /// backups asked for through its socket, so a systemd timer can keep
+    /// scheduling. The tray icon and `rbtrfs status` talk to it over
+    /// `/run/rbtrfs-status/control.sock`.
+    ///
+    /// Needs root. SIGHUP reloads the config; SIGTERM stops a running backup
+    /// (after its post hooks) and exits.
+    Daemon,
     /// Show whether a backup is running, its progress, and how the last ones went.
     ///
     /// Reads the status that `backup` and `forget` write while they run
@@ -295,7 +309,7 @@ impl Command {
     /// `forget` mutates the repository and must hold the run lock (in /run), so
     /// it needs root even though it touches no btrfs.
     pub fn needs_root(&self, profile: Option<&crate::config::Profile>) -> bool {
-        self.needs_namespace(profile) || matches!(self, Command::Forget { .. })
+        self.needs_namespace(profile) || matches!(self, Command::Forget { .. } | Command::Daemon)
     }
 
     /// Does this command need a private mount namespace (and thus root)? Backup
@@ -310,7 +324,8 @@ impl Command {
             | Command::Completions { .. }
             | Command::Man
             | Command::Gendocs { .. }
-            | Command::Status { .. } => false,
+            | Command::Status { .. }
+            | Command::Daemon => false,
             _ => mounts_repo,
         }
     }
@@ -326,6 +341,10 @@ pub fn run(cli: Cli, loaded: Option<crate::config::Profile>) -> Result<()> {
     match &cli.command {
         Command::Discover { json } => discover_cmd(*json),
         Command::Status { profile, json } => status_cmd(profile.as_deref(), *json),
+        Command::Daemon => {
+            let path = cli.config.clone().unwrap_or_else(Config::default_path);
+            crate::daemon::run(&path)
+        }
         Command::Completions { shell } => {
             let mut cmd = <Cli as clap::CommandFactory>::command();
             let mut buf = Vec::new();
@@ -488,8 +507,13 @@ fn status_cmd(profile: Option<&str>, json: bool) -> Result<()> {
         .iter()
         .map(|p| status::Overview::load(p))
         .collect::<Result<Vec<_>>>()?;
+    // `None`: no daemon is running, which is fine (a timer may schedule instead)
+    let daemon = crate::daemon::proto::request(&crate::daemon::proto::Request::Status)
+        .ok()
+        .and_then(|r| r.daemon);
     if json {
-        println!("{}", serde_json::to_string_pretty(&overviews)?);
+        let out = serde_json::json!({ "profiles": overviews, "daemon": daemon });
+        println!("{}", serde_json::to_string_pretty(&out)?);
         return Ok(());
     }
     if overviews.is_empty() {
@@ -523,6 +547,31 @@ fn status_cmd(profile: Option<&str>, json: bool) -> Result<()> {
                 );
             }
         }
+        if let Some(next) = daemon
+            .as_ref()
+            .and_then(|d| d.profiles.iter().find(|s| s.profile == o.profile))
+            .and_then(|s| s.next_run)
+        {
+            println!(
+                "  next backup: {}",
+                match next.checked_sub(now) {
+                    Some(left) if left > 0 => format!("in {} (daemon)", status::duration(left)),
+                    _ => "due now (daemon)".to_string(),
+                }
+            );
+        }
+    }
+    match &daemon {
+        Some(d) => println!(
+            "daemon {} (pid {}): {}",
+            d.version,
+            d.pid,
+            match d.interval_secs {
+                Some(i) => format!("backs up every {}", status::duration(i)),
+                None => "no schedule; backs up on request".to_string(),
+            }
+        ),
+        None => println!("daemon: not running"),
     }
     Ok(())
 }

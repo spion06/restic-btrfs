@@ -27,6 +27,135 @@ use serde::Deserialize;
 pub struct Config {
     #[serde(default)]
     pub profile: BTreeMap<String, Profile>,
+    /// Settings for `rbtrfs daemon`. Other commands ignore them.
+    #[serde(default)]
+    pub daemon: Option<DaemonConfig>,
+}
+
+/// `[daemon]`: what `rbtrfs daemon` runs and when.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct DaemonConfig {
+    /// Profiles to back up, one after another.
+    #[serde(default = "default_daemon_profiles")]
+    pub profiles: Vec<String>,
+    /// Time between backups, such as `"1h"` or `"30m"`. Unset or `"off"`: the
+    /// daemon schedules nothing (a systemd timer or cron does), and only runs
+    /// backups asked for through its socket.
+    #[serde(default)]
+    pub interval: Option<String>,
+    /// Run `forget --prune` after each backup that saved a snapshot.
+    #[serde(default = "default_true")]
+    pub forget: bool,
+    /// After a failed backup, try again this much later (or after `interval`, if
+    /// that is sooner).
+    #[serde(default = "default_retry_after")]
+    pub retry_after: String,
+    /// When the daemon starts and a backup is overdue, wait this long first.
+    #[serde(default = "default_startup_delay")]
+    pub startup_delay: String,
+    /// Members of this group may start and cancel backups through the daemon's
+    /// socket. Root always may; anyone may read the status.
+    #[serde(default)]
+    pub control_group: Option<String>,
+}
+
+impl Default for DaemonConfig {
+    fn default() -> Self {
+        Self {
+            profiles: default_daemon_profiles(),
+            interval: None,
+            forget: true,
+            retry_after: default_retry_after(),
+            startup_delay: default_startup_delay(),
+            control_group: None,
+        }
+    }
+}
+
+fn default_daemon_profiles() -> Vec<String> {
+    vec!["default".to_string()]
+}
+fn default_retry_after() -> String {
+    "10m".to_string()
+}
+fn default_startup_delay() -> String {
+    "2m".to_string()
+}
+
+impl DaemonConfig {
+    /// The time between backups, `None` if the daemon does not schedule.
+    pub fn interval(&self) -> Result<Option<std::time::Duration>> {
+        match self.interval.as_deref().map(str::trim) {
+            None | Some("off") | Some("") => Ok(None),
+            Some(s) => {
+                let d = parse_duration(s).context("interval")?;
+                if d.as_secs() < 60 {
+                    bail!("interval: must be at least 1m");
+                }
+                Ok(Some(d))
+            }
+        }
+    }
+
+    pub fn retry_after(&self) -> Result<std::time::Duration> {
+        parse_duration(&self.retry_after).context("retry_after")
+    }
+
+    pub fn startup_delay(&self) -> Result<std::time::Duration> {
+        parse_duration(&self.startup_delay).context("startup_delay")
+    }
+
+    fn validate(&self, profiles: &BTreeMap<String, Profile>) -> Result<()> {
+        self.interval()?;
+        self.retry_after()?;
+        self.startup_delay()?;
+        if self.profiles.is_empty() {
+            bail!("profiles: list at least one profile");
+        }
+        for name in &self.profiles {
+            if !profiles.contains_key(name) {
+                bail!("profiles: no profile named [{name}] in config");
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `"90s"`, `"30m"`, `"2h"`, `"1d"`, or a combination such as `"1h30m"`.
+pub fn parse_duration(s: &str) -> Result<std::time::Duration> {
+    let s = s.trim();
+    if s.is_empty() {
+        bail!("empty duration");
+    }
+    let mut total: u64 = 0;
+    let mut num = String::new();
+    for c in s.chars() {
+        if c.is_ascii_digit() {
+            num.push(c);
+            continue;
+        }
+        let unit = match c {
+            's' => 1,
+            'm' => 60,
+            'h' => 3600,
+            'd' => 86400,
+            ' ' if num.is_empty() => continue,
+            _ => bail!("`{s}` is not a duration (use s, m, h or d, such as \"1h30m\")"),
+        };
+        let n: u64 = num
+            .parse()
+            .map_err(|_| anyhow!("`{s}` is not a duration (a unit needs a number before it)"))?;
+        total = n
+            .checked_mul(unit)
+            .and_then(|v| total.checked_add(v))
+            .ok_or_else(|| anyhow!("`{s}` is too long"))?;
+        num.clear();
+    }
+    if !num.is_empty() {
+        bail!("`{s}` is not a duration (give a unit: s, m, h or d)");
+    }
+    Ok(std::time::Duration::from_secs(total))
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -362,6 +491,9 @@ impl Config {
         for (name, p) in &cfg.profile {
             p.validate().with_context(|| format!("profile [{name}]"))?;
         }
+        if let Some(d) = &cfg.daemon {
+            d.validate(&cfg.profile).context("[daemon]")?;
+        }
         if cfg.profile.values().any(|p| p.password.is_some()) {
             warn_if_accessible(path, "contains an inline `password`");
         } else if cfg.profile.values().any(Profile::has_secret_backend_option) {
@@ -563,6 +695,66 @@ impl Profile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn daemon(extra: &str) -> Result<Config> {
+        let cfg: Config = toml::from_str(&format!(
+            r#"
+            [profile.default]
+            repository = "/repo"
+            password = "x"
+            subvolumes = ["/home"]
+            [daemon]
+            {extra}
+            "#
+        ))?;
+        cfg.daemon.as_ref().unwrap().validate(&cfg.profile)?;
+        Ok(cfg)
+    }
+
+    #[test]
+    fn daemon_defaults_schedule_nothing() {
+        let cfg = daemon("").unwrap();
+        let d = cfg.daemon.unwrap();
+        assert_eq!(d, DaemonConfig::default());
+        assert_eq!(d.interval().unwrap(), None);
+        assert_eq!(d.profiles, ["default"]);
+        assert!(d.forget);
+        assert_eq!(d.retry_after().unwrap().as_secs(), 600);
+        assert_eq!(d.startup_delay().unwrap().as_secs(), 120);
+    }
+
+    #[test]
+    fn daemon_settings_are_checked() {
+        let d = daemon("interval = \"1h30m\"").unwrap().daemon.unwrap();
+        assert_eq!(d.interval().unwrap().unwrap().as_secs(), 5400);
+        assert_eq!(
+            daemon("interval = \"off\"")
+                .unwrap()
+                .daemon
+                .unwrap()
+                .interval()
+                .unwrap(),
+            None
+        );
+        assert!(daemon("interval = \"30s\"").is_err(), "too short");
+        assert!(daemon("interval = \"hourly\"").is_err());
+        assert!(daemon("profiles = [\"nope\"]").is_err());
+        assert!(daemon("profiles = []").is_err());
+        assert!(daemon("cron = \"x\"").is_err(), "unknown key");
+    }
+
+    #[test]
+    fn durations_parse() {
+        let secs = |s: &str| parse_duration(s).map(|d| d.as_secs());
+        assert_eq!(secs("90s").unwrap(), 90);
+        assert_eq!(secs("30m").unwrap(), 1800);
+        assert_eq!(secs("2h").unwrap(), 7200);
+        assert_eq!(secs("1d").unwrap(), 86400);
+        assert_eq!(secs("1h 30m").unwrap(), 5400);
+        for bad in ["", "10", "h", "1x", "-1h", "1.5h"] {
+            assert!(secs(bad).is_err(), "{bad:?}");
+        }
+    }
 
     #[test]
     fn parses_minimal() {

@@ -23,6 +23,7 @@
 - [Command reference](commands/index.md)
   - [rbtrfs discover](commands/rbtrfs_discover.md)
   - [rbtrfs backup](commands/rbtrfs_backup.md)
+  - [rbtrfs daemon](commands/rbtrfs_daemon.md)
   - [rbtrfs status](commands/rbtrfs_status.md)
   - [rbtrfs init](commands/rbtrfs_init.md)
   - [rbtrfs snapshots](commands/rbtrfs_snapshots.md)

@@ -22,6 +22,7 @@ pub mod backup;
 pub mod btrfs;
 pub mod cli;
 pub mod config;
+pub mod daemon;
 pub mod discover;
 pub mod dryrun;
 pub mod excludes;

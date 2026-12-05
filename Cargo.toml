@@ -37,7 +37,7 @@ rustic_core = "0.13"
 rustic_backend = "0.7"
 anyhow = "1"
 tempfile = "3"
-nix = { version = "0.31.3", features = ["mount", "sched", "fs", "user", "hostname", "signal"] }
+nix = { version = "0.31.3", features = ["mount", "sched", "fs", "user", "hostname", "signal", "socket"] }
 libbtrfsutil = "0.8.0"
 clap = { version = "4.6.6", features = ["derive"] }
 serde = { version = "1.0.229", features = ["derive"] }

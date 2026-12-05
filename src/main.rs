@@ -77,6 +77,7 @@ fn command_name(c: &Command) -> &'static str {
     match c {
         Command::Discover { .. } => "discover",
         Command::Status { .. } => "status",
+        Command::Daemon => "daemon",
         Command::Completions { .. } => "completions",
         Command::Man => "man",
         Command::Gendocs { .. } => "gendocs",

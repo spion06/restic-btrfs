@@ -59,3 +59,9 @@ pub fn acquire() -> Result<RunLock> {
         Err((_, e)) => Err(e).with_context(|| format!("locking {}", path.display())),
     }
 }
+
+/// Is another process holding the run lock right now? Takes the lock for an instant
+/// to find out; `false` also when the lock file cannot be opened.
+pub fn is_held() -> bool {
+    matches!(acquire(), Err(e) if e.to_string().starts_with("another rbtrfs run"))
+}

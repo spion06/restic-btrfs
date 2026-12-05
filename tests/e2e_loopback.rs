@@ -1341,9 +1341,11 @@ fn status_and_history_follow_runs() {
     let shown: serde_json::Value =
         serde_json::from_str(&fx.ok(&["--config", "/nonexistent.toml", "status", "--json"]))
             .unwrap();
-    assert_eq!(shown[0]["profile"], "default", "{shown}");
-    assert!(shown[0]["running"].is_null());
-    assert_eq!(shown[0]["last_backup"]["outcome"], "success");
+    let first = &shown["profiles"][0];
+    assert_eq!(first["profile"], "default", "{shown}");
+    assert!(first["running"].is_null());
+    assert_eq!(first["last_backup"]["outcome"], "success");
+    assert!(shown["daemon"].is_null(), "no daemon in this test");
     let text_out = fx.ok(&["status"]);
     assert!(text_out.contains("last backup: succeeded"), "{text_out}");
 
@@ -1404,6 +1406,135 @@ fn status_and_history_follow_runs() {
     // a dry run writes nothing
     fx.ok(&["backup", "--dry-run", "--no-scan"]);
     assert_eq!(fx.history().len(), 5);
+}
+
+/// One request to the daemon's socket in `fx`, as JSON.
+fn daemon_request(fx: &Fx, req: &str) -> serde_json::Value {
+    use std::io::{BufRead, BufReader, Write};
+    let mut s = std::os::unix::net::UnixStream::connect(fx.status_dir().join("control.sock"))
+        .expect("daemon socket");
+    s.write_all(format!("{req}\n").as_bytes()).unwrap();
+    let mut line = String::new();
+    BufReader::new(s).read_line(&mut line).unwrap();
+    serde_json::from_str(&line).unwrap()
+}
+
+/// Start `rbtrfs daemon` and wait for its socket.
+fn start_daemon(fx: &Fx) -> std::process::Child {
+    let _ = fs::remove_file(fx.status_dir().join("control.sock"));
+    let child = fx
+        .cmd(&["daemon"])
+        .stdout(fs::File::create(fx.base().join("daemon.log")).unwrap())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .unwrap();
+    wait_until(20, "the daemon's socket", || {
+        std::os::unix::net::UnixStream::connect(fx.status_dir().join("control.sock")).is_ok()
+    });
+    child
+}
+
+fn outcomes(fx: &Fx) -> Vec<String> {
+    fx.history()
+        .iter()
+        .map(|r| {
+            format!(
+                "{} {}",
+                r["command"].as_str().unwrap(),
+                r["outcome"].as_str().unwrap()
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn daemon_runs_backups_on_request_on_schedule_and_cancels() {
+    e2e!();
+    let fx = Fx::new("daemon", &["@a"]);
+    fs::write(fx.mounts[0].join("f"), b"data").unwrap();
+    let marker = fx.base().join("post-ran");
+    let cfg = |daemon: &str, hooks: &str| {
+        fx.write_cfg(
+            &fx.mounts.clone(),
+            &format!(
+                "[profile.default.retention]\nkeep_last = 3\n[profile.default.hooks]\n{hooks}\n[daemon]\n{daemon}\n"
+            ),
+        )
+    };
+
+    // --- no interval: nothing is scheduled, a request runs backup then forget ---
+    cfg("startup_delay = \"0s\"", "");
+    let mut daemon = start_daemon(&fx);
+    let st = daemon_request(&fx, r#"{"cmd":"status"}"#);
+    assert_eq!(st["ok"], true, "{st}");
+    assert!(st["daemon"]["interval_secs"].is_null());
+    assert!(st["daemon"]["profiles"][0]["next_run"].is_null());
+    assert_eq!(st["daemon"]["may_control"], true, "root may control");
+    std::thread::sleep(Duration::from_secs(3));
+    assert!(fx.history().is_empty(), "no schedule, so no backup");
+
+    let r = daemon_request(&fx, r#"{"cmd":"backup_now"}"#);
+    assert_eq!(r["ok"], true, "{r}");
+    wait_until(60, "backup and forget", || fx.history().len() >= 2);
+    assert_eq!(outcomes(&fx), ["backup success", "forget success"]);
+    let shown: serde_json::Value = serde_json::from_str(&fx.ok(&["status", "--json"])).unwrap();
+    assert_eq!(shown["daemon"]["pid"], daemon.id(), "{shown}");
+
+    let bad = daemon_request(&fx, r#"{"cmd":"backup_now","profile":"nope"}"#);
+    assert_eq!(bad["ok"], false);
+
+    // --- cancel: the post hook still runs, the run is recorded as failed ---
+    cfg(
+        "startup_delay = \"0s\"",
+        &format!(
+            "pre = [\"sleep 5\"]\npost = [\"touch '{}'\"]",
+            marker.display()
+        ),
+    );
+    kill("HUP", daemon.id());
+    std::thread::sleep(Duration::from_millis(1500)); // the reload happens on the next tick
+    assert_eq!(daemon_request(&fx, r#"{"cmd":"backup_now"}"#)["ok"], true);
+    wait_until(20, "the pre hook", || fx.status()["phase"] == "snapshot");
+    let r = daemon_request(&fx, r#"{"cmd":"cancel"}"#);
+    assert_eq!(r["ok"], true, "{r}");
+    wait_until(30, "the cancelled run", || fx.history().len() >= 3);
+    assert_eq!(outcomes(&fx)[2], "backup failed");
+    assert!(
+        marker.exists(),
+        "post hook ran although the run was cancelled"
+    );
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(fx.history().len(), 3, "no forget after a failed backup");
+
+    // --- SIGTERM stops the daemon and removes its socket ---
+    kill("TERM", daemon.id());
+    assert!(daemon.wait().unwrap().success());
+    assert!(!fx.status_dir().join("control.sock").exists());
+
+    // --- with an interval, a profile with no recent backup runs after the delay ---
+    fs::remove_file(fx.state_dir().join("history-default.jsonl")).unwrap();
+    cfg(
+        "interval = \"1h\"\nstartup_delay = \"1s\"\nforget = false",
+        "",
+    );
+    let mut daemon = start_daemon(&fx);
+    let st = daemon_request(&fx, r#"{"cmd":"status"}"#);
+    assert_eq!(st["daemon"]["interval_secs"], 3600);
+    wait_until(60, "the scheduled backup", || !fx.history().is_empty());
+    assert_eq!(outcomes(&fx), ["backup success"]);
+    // the next one is an interval after it
+    let st = daemon_request(&fx, r#"{"cmd":"status"}"#);
+    let next = st["daemon"]["profiles"][0]["next_run"].as_u64().unwrap();
+    let finished = fx.history()[0]["finished_at"].as_u64().unwrap();
+    assert_eq!(next, finished + 3600, "{st}");
+    // a run started outside the daemon (a timer, a shell) moves the schedule too
+    std::thread::sleep(Duration::from_secs(1));
+    fx.ok(&["backup"]);
+    let st = daemon_request(&fx, r#"{"cmd":"status"}"#);
+    let next2 = st["daemon"]["profiles"][0]["next_run"].as_u64().unwrap();
+    assert!(next2 > next, "{next2} > {next}");
+    kill("TERM", daemon.id());
+    daemon.wait().unwrap();
 }
 
 /// A file whose content proves its own integrity: `<len>:<fnv64>\n<body>`.
