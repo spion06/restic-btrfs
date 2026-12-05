@@ -55,7 +55,12 @@ repository = "rclone:mynas:backups/mybox"
 rclone-command = "rclone serve restic --addr localhost:0 --config /etc/rclone/rclone.conf"
 ```
 
-For `rest:` the keys are `retry` and `timeout`. A local path takes none.
+For `rest:` the keys are `retry` and `timeout` (the longest a single request may
+take, 10 minutes by default). `rest:` and the HTTP-based OpenDAL services also take
+`http-connect-timeout` and `http-read-timeout` (the longest wait for a connection,
+or between two reads, for example `"30s"`), `http-cacert` and
+`http-tls-client-cert` (paths to PEM files), and `http-insecure-tls = "true"`. A
+local path takes none.
 
 The option names belong to rustic, not rbtrfs, and they can change when rustic is
 updated. If a key is wrong the backend reports it.
