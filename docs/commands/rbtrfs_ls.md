@@ -12,7 +12,7 @@ rbtrfs ls [OPTIONS] <SNAPSHOT> [PATH]
 
 ### `<SNAPSHOT>`
 
-Snapshot id, or `latest` for the newest backup from this host.
+Snapshot ID, or `latest` for the newest backup from this host.
 
 ### `<PATH>`
 

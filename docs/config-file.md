@@ -38,7 +38,7 @@ Commands use the profile called `default` unless you pass `--profile NAME`:
 Profiles are independent. Nothing is inherited from `default`. If two profiles back
 up the same subvolumes, give them different `staging_name` values.
 
-The `[daemon]` table is not part of a profile. Only `rbtrfs daemon` reads it. See
+The `[daemon]` table isn't part of a profile. Only `rbtrfs daemon` reads it. See
 [The `[daemon]` table](daemon.md#the-daemon-table).
 
 ## Sub-tables
@@ -85,7 +85,7 @@ it does anything. That includes `--dry-run`, so you can test a change safely:
 
     rbtrfs backup --dry-run
 
-A key it does not recognise is an error at every level, which catches typos. The
+A key it doesn't recognize is an error at every level, which catches typos. The
 message includes the line:
 
 ```
@@ -97,14 +97,14 @@ Caused by:
       | ^^^^^^^^^
 ```
 
-Other checks are about values that do not make sense together:
+Other checks are about values that don't make sense together:
 
 | Problem | Message |
 |---|---|
 | more or fewer than one password source | `exactly one of password / password_file / password_command must be set (got 2)` |
 | no subvolumes | `` `subvolumes` must not be empty `` |
 | wrong type for a key | a TOML parse error pointing at the value |
-| `--profile` names a profile that is not there | `no profile named [nope] in config` |
-| the file cannot be read | `reading config /path` |
+| `--profile` names a profile that isn't there | `no profile named [nope] in config` |
+| the file can't be read | `reading config /path` |
 
 Errors from a profile name it, for example `profile [default]`.

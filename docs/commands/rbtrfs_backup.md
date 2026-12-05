@@ -22,7 +22,7 @@ Default: `default`
 
 ### `--dry-run`
 
-Print the plan and check the repository and password, but change nothing. It also walks the selected paths with the real exclude patterns and reports how much would be stored and which paths are skipped. Needs root only if you cannot read the config file or the repository (or the profile mounts the repository); run it as root to see every directory.
+Print the plan and check the repository and password, but change nothing. It also walks the selected paths with the real exclude patterns and reports how much would be stored and which paths are skipped. Needs root only if you can't read the config file or the repository (or the profile mounts the repository). Run it as root to see every directory.
 
 ### `--no-scan`
 
@@ -30,7 +30,7 @@ With `--dry-run`, skip the walk over the files and only print the plan.
 
 ### `--no-init`
 
-Fail if the repository does not exist instead of creating it. Same as `auto_init = false` in the profile.
+Fail if the repository doesn't exist instead of creating it. Same as `auto_init = false` in the profile.
 
 ### `--report-excluded`
 

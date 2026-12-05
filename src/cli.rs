@@ -84,14 +84,14 @@ pub enum Command {
         /// Print the plan and check the repository and password, but change nothing.
         /// It also walks the selected paths with the real exclude patterns and reports
         /// how much would be stored and which paths are skipped. Needs root only if
-        /// you cannot read the config file or the repository (or the profile mounts
-        /// the repository); run it as root to see every directory.
+        /// you can't read the config file or the repository (or the profile mounts
+        /// the repository). Run it as root to see every directory.
         #[arg(long)]
         dry_run: bool,
         /// With `--dry-run`, skip the walk over the files and only print the plan.
         #[arg(long, requires = "dry_run")]
         no_scan: bool,
-        /// Fail if the repository does not exist instead of creating it.
+        /// Fail if the repository doesn't exist instead of creating it.
         /// Same as `auto_init = false` in the profile.
         #[arg(long)]
         no_init: bool,
@@ -106,7 +106,7 @@ pub enum Command {
     /// Runs `rbtrfs backup` for each profile in the `[daemon]` table of the config
     /// file, and then `rbtrfs forget --prune` unless `forget = false`. The next backup is due `interval` after
     /// the last backup finished, also if a timer or a shell started that backup. If
-    /// `interval` is not set, the daemon starts backups only when the tray icon asks
+    /// `interval` isn't set, the daemon starts backups only when the tray icon asks
     /// for one. The tray icon and `rbtrfs status` connect to the daemon through
     /// `/run/rbtrfs-status/control.sock`.
     ///
@@ -152,13 +152,13 @@ pub enum Command {
     ///
     /// Writes the files recorded under `--subvol` into `--target`. Run it as root
     /// to restore ownership. With `--as-subvolume` the target is created as a new
-    /// btrfs subvolume; subvolumes that were nested inside the original come back
+    /// btrfs subvolume. Subvolumes that were nested inside the original come back
     /// as plain directories.
     Restore {
         /// Profile to use from the config file.
         #[arg(long, default_value = "default")]
         profile: String,
-        /// Snapshot id, or `latest` for the newest backup from this host.
+        /// Snapshot ID, or `latest` for the newest backup from this host.
         snapshot: String,
         /// Recorded path of the subvolume to restore, for example `/home`.
         #[arg(long)]
@@ -177,9 +177,9 @@ pub enum Command {
         /// must be on btrfs and must not exist.
         #[arg(long)]
         as_subvolume: bool,
-        /// Restore owners by user and group name instead of numeric id. Numeric ids
+        /// Restore owners by user and group name instead of numeric ID. Numeric IDs
         /// are the default: they are right for a restore onto the same system or a
-        /// rebuilt one with the same ids, and do not depend on the names existing.
+        /// rebuilt one with the same IDs, and don't depend on the names existing.
         #[arg(long)]
         by_name: bool,
     },
@@ -188,7 +188,7 @@ pub enum Command {
         /// Profile to use from the config file.
         #[arg(long, default_value = "default")]
         profile: String,
-        /// Snapshot id, or `latest` for the newest backup from this host.
+        /// Snapshot ID, or `latest` for the newest backup from this host.
         snapshot: String,
         /// Recorded path to list, for example `/home/alice`.
         #[arg(default_value = "/")]
@@ -205,7 +205,7 @@ pub enum Command {
         /// Profile to use from the config file.
         #[arg(long, default_value = "default")]
         profile: String,
-        /// Snapshot id, or `latest` for the newest backup from this host.
+        /// Snapshot ID, or `latest` for the newest backup from this host.
         snapshot: String,
         /// Recorded path of the file, for example `/etc/fstab`.
         path: PathBuf,
@@ -220,7 +220,7 @@ pub enum Command {
     ///
     /// Keeps merged backups according to the profile's `retention` table, per
     /// host, and removes the internal per-subvolume snapshots that no future run
-    /// needs. Snapshots that rbtrfs did not create are never touched. Stops with an
+    /// needs. Snapshots that rbtrfs didn't create are never touched. Stops with an
     /// error if the profile has no `retention` table.
     ///
     /// Needs root, because it takes the same lock as `backup`.
@@ -589,7 +589,7 @@ fn status_cmd(profile: Option<&str>, json: bool) -> Result<()> {
     Ok(())
 }
 
-/// Write generated text to stdout; a closed pipe (`| head`) is not an error.
+/// Write generated text to stdout; a closed pipe (`| head`) isn't an error.
 fn write_stdout(buf: &[u8]) -> Result<()> {
     use std::io::Write;
     match std::io::stdout().write_all(buf) {

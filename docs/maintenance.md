@@ -3,10 +3,10 @@
 ## Local snapshots
 
 Every run leaves read-only snapshots on the btrfs filesystem. A backup deletes the
-old ones according to `keep_local` and `keep_local_days`, so you do not normally need
+old ones according to `keep_local` and `keep_local_days`, so you don't normally need
 to do anything.
 
-A run that fails removes the snapshots it took. A run that is killed cannot, and its
+A run that fails removes the snapshots it took. A run that is killed can't, and its
 snapshots stay behind: they are real btrfs subvolumes and they survive the process.
 They count as an ordinary set, so later backups remove them once newer runs push them
 out of `keep_local`.
@@ -16,7 +16,7 @@ and `--keep-local` and `--keep-local-days` override them, so `rbtrfs gc --keep-l
 removes everything. Add `--all-keys` to also clean up subvolumes that the profile no
 longer selects.
 
-Incremental backups do not depend on local snapshots. rbtrfs finds the previous run
+Incremental backups don't depend on local snapshots. rbtrfs finds the previous run
 through the repository.
 
 ## Retention
@@ -46,8 +46,8 @@ Only one `backup`, `gc` or `forget` runs at a time on a machine. A second one fa
 immediately. This is enforced with a lock on `/run/rbtrfs/rbtrfs.lock`.
 
 restic protects a repository with lock files in the repository itself. rustic_core,
-which rbtrfs uses, does not write them, and rbtrfs cannot add them. So other tools
-that use the same repository are not stopped from running at the same time. What
+which rbtrfs uses, doesn't write them, and rbtrfs can't add them. So other tools
+that use the same repository aren't stopped from running at the same time. What
 happens then depends on the tool. Every row except `restic backup` and the read-only
 commands was tested by running it while a backup was running. That row was tested
 against a pruning rustic instead, and follows from backups only ever adding to the
@@ -61,7 +61,7 @@ repository:
 | `restic prune` or `restic forget --prune` | No. restic assumes nobody else is writing unless it sees a lock. In one run `restic check` afterwards reported a missing pack, although the backup had exited successfully. |
 | `--instant-delete`, from any tool | No. In one run it crashed a backup. |
 
-NB: do not run `restic prune` against a repository that rbtrfs backs up to unless
+**Caution:** Don't run `restic prune` against a repository that rbtrfs backs up to unless
 you are sure no backup is running. Use `rbtrfs forget --prune` or rustic instead.
 
 The state that rustic's two-step prune leaves behind is valid to restic:

@@ -6,7 +6,7 @@ rbtrfs runs on Linux and needs a btrfs filesystem.
 
 Tarballs for x86_64 and aarch64 are on the
 [releases page](https://github.com/spion06/restic-btrfs/releases). Each contains the
-`rbtrfs` binary, a man page, shell completions, the licences and an example config.
+`rbtrfs` binary, a man page, shell completions, the licenses and an example config.
 Verify the download with the `.sha256` file next to it, then copy the binary into
 your `PATH`:
 

@@ -17,9 +17,9 @@ select subvolumes -> mount the top-level subvolume (private mount namespace)
 ### rustic_core, in-process
 
 rustic_core can read from one path and record another (`BackupOptions::as_path`).
-The restic CLI cannot do this. It makes paths stable across runs (so
+The restic CLI can't do this. It makes paths stable across runs (so
 unchanged files are never re-read) without FUSE or bind mounts. The repository stays
-plain restic; the test suite checks it with the official `restic check --read-data`.
+plain restic. The test suite checks it with the official `restic check --read-data`.
 
 ### Private mount namespace
 
@@ -34,12 +34,12 @@ mount.
 A mount namespace isolates the mount table, not the directories under it. Mounts made
 by one rbtrfs process are invisible to every other process, as intended. But a mount
 point is an ordinary directory on the shared `/run`, and removing a directory makes
-Linux detach whatever is mounted on it in every namespace. We found this as a bug in
+Linux detach whatever is mounted on it in every namespace. This was a bug in
 0.1.0: removing the mount-point directory on exit detached the repository from another
 rbtrfs process that was still running. The directories are no longer removed, and a
-test runs several processes against the same path to keep it that way. The repository does not
-record where it is mounted (its config holds a version, an ID and a chunker value;
-snapshots hold the host and the source paths), so the mount path could also differ per
+test runs several processes against the same path to keep it that way. The repository doesn't
+record where it is mounted (its config holds a version, an ID and a chunker value,
+and snapshots hold the host and the source paths), so the mount path could also differ per
 run without affecting restic.
 
 ### One snapshot per subvolume, then merge
@@ -53,12 +53,12 @@ The per-subvolume snapshots (the "parts", tagged `rbtrfs:part` and labelled
 parent. Both kinds are stamped with the time the snapshots were taken.
 
 The repository has to be re-opened between the per-subvolume backups and the merge.
-Otherwise the in-memory index does not contain the trees that were just written, and
+Otherwise the in-memory index doesn't contain the trees that were just written, and
 the merge fails.
 
 ### Consistency
 
-btrfs cannot snapshot several subvolumes atomically, and freezing the filesystem
+btrfs can't snapshot several subvolumes atomically, and freezing the filesystem
 would deadlock the transaction that creates a snapshot. So rbtrfs takes all the
 snapshots back to back, with every path and option prepared beforehand and no other
 work in between. That is about 2 ms per subvolume. The hooks around it always run
@@ -72,7 +72,7 @@ against a fake.
 
 ### Generic discovery
 
-Mounts come from `/proc/self/mountinfo`, grouped per filesystem; nothing assumes an
+Mounts come from `/proc/self/mountinfo`, grouped per filesystem. Nothing assumes an
 `@`/`@home` naming scheme. Subvolume keys are derived from the mount point with `-`
 and `%` escaped so they never collide.
 
@@ -98,7 +98,7 @@ remove them.
 
 Unit tests cover parsing, selection, excludes (against the real matcher), snapshot loop and local
 cleanup against a fake backend, and the forget planner. `tests/e2e_loopback.rs`
-builds real btrfs filesystems on loop devices; when not root each test re-runs in
+builds real btrfs filesystems on loop devices. When not root, each test re-runs in
 its own privileged container (testcontainers). It covers snapshot isolation,
 metadata fidelity, signals and SIGKILL, concurrent writers, retention and safety
 against concurrent prunes. The `spikes/` examples are the original proofs of
@@ -107,9 +107,9 @@ concept.
 ## Known limitations
 
 - No restic repository lock (see [Maintenance](maintenance.md)).
-- Only local repositories and OpenDAL's `fs` service are tested; `rest:`, `rclone:` and
+- Only local repositories and OpenDAL's `fs` service are tested. `rest:`, `rclone:` and
   the other OpenDAL services are accepted but untested.
-- `extra_paths` are read live, not from a snapshot, so they are not consistent with
+- `extra_paths` are read live, not from a snapshot, so they aren't consistent with
   the snapshotted subvolumes.
-- No mountable (FUSE) restore view; nested subvolumes restore as plain directories.
-- Merged snapshots chain via `parent` for listings; incremental detection uses the parts.
+- No mountable (FUSE) restore view. Nested subvolumes restore as plain directories.
+- Merged snapshots chain via `parent` for listings. Incremental detection uses the parts.

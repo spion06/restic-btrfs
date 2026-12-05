@@ -21,8 +21,8 @@ key is described in [Configuration](configuration.md). The file format is in
 `$RBTRFS_CONFIG` for a different file, and `--profile NAME` to pick another
 profile.
 
-NB: if the file holds a password, make it readable by root only. rbtrfs warns if
-it is not.
+**Note:** If the file holds a password, make it readable by root only. rbtrfs warns
+if it isn't.
 
 ## Back up
 
@@ -33,8 +33,8 @@ the repository, though root sees every directory:
 
 It prints the subvolumes it would snapshot and, for each, how many files and bytes
 would be stored and which paths your `exclude` patterns skip
-([details](filtering.md#checking-what-your-patterns-do)). Add `--no-scan` for just
-the plan.
+([details](filtering.md#check-what-your-patterns-do)). To print only the plan,
+add `--no-scan`.
 
 Then run it as root. The first run creates the repository.
 
@@ -54,12 +54,14 @@ snapshots are deleted according to `keep_local`.
 `latest` is the newest backup from this host. To restore onto a different
 machine, use `--host OLDNAME` or `--any-host`.
 
-`restore` writes plain files. Run it as root to get the original owners back; they
-are restored by numeric id, or by user and group name with `--by-name`. The mode,
-owner and modification time of the restored directory itself, and of every subvolume
-mount point inside it, are put back as they were. Add `--as-subvolume` to create the target as a new btrfs subvolume instead; the target
-must be on btrfs and must not exist yet. Subvolumes that were nested inside the one
-you restore come back as plain directories.
+`restore` writes plain files. To get the original owners back, run it as root.
+Owners are restored by numeric ID, or by user and group name with `--by-name`. The
+mode, owner and modification time of the restored directory itself, and of every
+subvolume mount point inside it, are put back as they were.
+
+To create the target as a new btrfs subvolume instead, add `--as-subvolume`. The
+target must be on btrfs and must not exist yet. Subvolumes that were nested inside
+the one you restore come back as plain directories.
 
 ## Hooks
 
@@ -129,11 +131,11 @@ Enable it with `systemctl enable --now rbtrfs.timer`. An incremental run of an o
 desktop (700,000 files) takes about 40 seconds and adds a few megabytes to the
 repository.
 
-rbtrfs does not start a scope of its own when it runs inside a service, so set
+rbtrfs doesn't start a scope of its own when it runs inside a service, so set
 `CPUWeight=` and `IOWeight=` on the unit. See
 [Priority](configuration.md#priority).
 
-### Backing up at shutdown
+### Back up at shutdown
 
 A unit whose stop action is the backup runs it when the machine shuts down. systemd
 stops units in the reverse of their start order, so listing the network and the
@@ -165,8 +167,8 @@ WantedBy=multi-user.target
 Enable it with `systemctl enable --now rbtrfs-shutdown.service`. It does nothing at
 boot. Adjust the network service (`NetworkManager.service` here, or
 `systemd-networkd.service`) and the mounts to your system. The stop action was tested
-by stopping the unit by hand, which runs exactly that command; the ordering at a real
-shutdown has not been tested. A shutdown does not wait longer than `TimeoutStopSec`.
+by stopping the unit by hand, which runs exactly that command. The ordering at a real
+shutdown hasn't been tested. A shutdown doesn't wait longer than `TimeoutStopSec`.
 
 ## Exit codes
 
@@ -176,16 +178,16 @@ shutdown has not been tested. A shutdown does not wait longer than `TimeoutStopS
 - `3`: the backup completed, but some files vanished while they were being read
   (only possible for `extra_paths`, which are read live). The rest was backed up.
 
-A backup that could not read a file for any other reason, such as a permission error,
+A backup that couldn't read a file for any other reason, such as a permission error,
 exits with `1`: the snapshot is saved but incomplete.
 
 A backup that fails removes the local snapshots it took. A backup that is killed
-(SIGKILL, power loss) cannot, so its snapshots stay. They count as an ordinary set, and
+(SIGKILL, power loss) can't, so its snapshots stay. They count as an ordinary set, and
 later backups remove them once newer runs push them out of `keep_local`.
 `rbtrfs gc --keep-local 0` removes them straight away.
 
 ## Environment variables
 
-- `RBTRFS_CONFIG`: path of the config file, used when `--config` is not given.
+- `RBTRFS_CONFIG`: path of the config file, used when `--config` isn't given.
 
 For the test suite, see [CONTRIBUTING](https://github.com/spion06/restic-btrfs/blob/main/CONTRIBUTING.md).

@@ -58,7 +58,7 @@ keep_daily = 7
 
 `subvolumes` says what to back up. It lists mount points, not btrfs subvolume names.
 Run `rbtrfs discover` to see what is mounted. Globs such as `"/home/*"` are allowed.
-`*` matches within one directory level, so `"/home/*"` does not select `/home/a/b`;
+`*` matches within one directory level, so `"/home/*"` doesn't select `/home/a/b`.
 `**` matches across levels.
 
 ```toml
@@ -66,7 +66,7 @@ subvolumes = ["/", "/home", "/srv"]
 ```
 
 To back up every mounted btrfs subvolume, write `"all"` instead of a list. This is
-the same as `["/**"]`, except that rbtrfs does not warn about bind mounts and
+the same as `["/**"]`, except that rbtrfs doesn't warn about bind mounts and
 repeated mounts it skips.
 
 ```toml
@@ -79,8 +79,8 @@ a list. It takes exact paths and globs, like `subvolumes`. An excluded subvolume
 never snapshotted. This is different from `exclude`, which leaves files out of a
 subvolume that is backed up.
 
-NB: `"all"` includes the top-level subvolume if it is mounted somewhere. It
-contains every other subvolume as an empty directory, so you usually do not want it.
+**Note:** `"all"` includes the top-level subvolume if it is mounted somewhere. It
+contains every other subvolume as an empty directory, so you usually don't want it.
 Add its mount point to `exclude_subvolumes`. `rbtrfs backup --dry-run` shows what was
 selected and what was skipped.
 
@@ -89,14 +89,14 @@ subdirectory, rbtrfs skips it and prints a warning. If the same subvolume is mou
 in two places, it is backed up once, under the first mount point.
 
 rbtrfs only backs up btrfs. Other filesystems, such as an ext4 or vfat `/boot`, tmpfs
-or NFS mounted inside a selected subvolume, are not included. They appear as empty
-directories, and rbtrfs does not warn about them. With `"all"`, every mounted btrfs
-filesystem is included, not just the one holding `/`.
+or NFS mounted inside a selected subvolume, aren't included. They appear as empty
+directories, and rbtrfs doesn't warn about them. With `"all"`, every mounted btrfs
+filesystem is included, not only the one holding `/`.
 
-btrfs snapshots are not recursive. If a subvolume is nested inside one you selected,
+btrfs snapshots aren't recursive. If a subvolume is nested inside one you selected,
 it shows up as an empty directory in the backup unless you select it too. rbtrfs
 warns about every such subvolume that is mounted. Run as root, it also warns about
-ones that are not mounted. Unmounted read-only ones, such as snapper snapshots, are
+ones that aren't mounted. Unmounted read-only ones, such as snapper snapshots, are
 ignored.
 
 ## Compression
@@ -123,11 +123,11 @@ not rewritten. restic and rustic read both kinds without any setting.
 The level belongs to the repository, not to the profile. If two profiles back up to
 the same repository with different levels, each run switches it back.
 
-### Choosing a level
+### Choose a level
 
 zstd's own documentation describes the trade-off: higher levels generally give a
 better ratio at the cost of speed and memory, compression speed roughly halves every
-two levels, and the progression is not smooth because it depends on the data. The
+two levels, and the progression isn't smooth because it depends on the data. The
 default is level 3, levels 1 to 19 are the normal range, and 20 to 22 use a lot more
 memory. See the [zstd manual](https://github.com/facebook/zstd/blob/dev/programs/zstd.1.md)
 and the [benchmarks on the zstd site](https://facebook.github.io/zstd/).
@@ -144,7 +144,7 @@ Ryzen 7 5800X, with the files already in the page cache:
 | `9` | 186 s | 2.5 GB | 4.0 | 1513 s |
 
 Up to the default level the time barely changes, so turning compression down or off
-does not make a backup faster here. Something other than compression, most likely
+doesn't make a backup faster here. Something other than compression, most likely
 chunking and hashing, sets the pace. Level 9 took four times as long and used about
 six times the CPU time, on eight threads instead of four, for 4% less data. The default is a good choice unless your data is already
 compressed. Results depend heavily on the data, so measure your own if it matters.
@@ -171,8 +171,8 @@ CPU. That is why there are also weights.
 itself once inside a transient `systemd-run --scope` with `CPUWeight` and
 `IOWeight`, which makes it yield to every other cgroup. The same test with a weight
 of 10 gave the low-priority side 18% instead of 50%. This happens only when rbtrfs
-runs as root on a systemd machine and is not already a systemd service. If
-`systemd-run` is not available, rbtrfs keeps going with just `nice` and
+runs as root on a systemd machine and isn't already a systemd service. If
+`systemd-run` isn't available, rbtrfs keeps going with only `nice` and
 `io_priority`.
 
 In a systemd service, set `CPUWeight=`, `IOWeight=` and, if you like, `Nice=` on the
@@ -195,7 +195,7 @@ subvolumes  = ["/", "/home"]
 extra_paths = ["/boot", "/mnt/nas/share"]
 ```
 
-Each path must be an absolute path to a directory. It does not have to be a mount
+Each path must be an absolute path to a directory. It doesn't have to be a mount
 point. An extra path is stored under its real path, so `rbtrfs restore --subvol /boot`
 and `rbtrfs ls` work like they do for subvolumes. It is also incremental, and the
 `exclude` patterns apply to it.
@@ -203,9 +203,9 @@ and `rbtrfs ls` work like they do for subvolumes. It is also incremental, and th
 An extra path stays on its own filesystem: other filesystems mounted inside it are
 not followed, the same as for subvolumes. Add them as separate extra paths.
 
-Extra paths are not snapshots. rbtrfs reads them live, after the snapshots are
+Extra paths aren't snapshots. rbtrfs reads them live, after the snapshots are
 taken and after the `post` hooks have run. A file that changes while it is being
-read can end up inconsistent, and hooks cannot help, because they have finished by then.
+read can end up inconsistent, and hooks can't help, because they have finished by then.
 For `/boot` that rarely matters.
 
 rbtrfs checks the paths before it takes any snapshot:
@@ -214,7 +214,7 @@ rbtrfs checks the paths before it takes any snapshot:
   covers it and a live copy would take its place in the backup. A directory on a
   different filesystem that is mounted inside a selected subvolume, like `/boot`
   under `/`, is fine.
-- A path on a btrfs filesystem that you did not select gets a warning. Add that
+- A path on a btrfs filesystem that you didn't select gets a warning. Add that
   mount to `subvolumes` to back it up from a snapshot.
 - A path that is missing, relative, or not a directory is an error.
 
@@ -226,11 +226,11 @@ them for anything that needs to happen around the snapshotting. The backup itsel
 runs after `post`, from the snapshots.
 
 Hooks run inside the private mount namespace rbtrfs uses. They see the same mounts
-as the host, but anything they mount is not visible outside.
+as the host, but anything they mount isn't visible outside.
 
 `post` hooks always run, even if a `pre` hook or the snapshot failed. SIGINT,
 SIGTERM and SIGHUP sent to rbtrfs are held until they finish, so a `post` hook can
-undo what a `pre` hook did even when the run fails or you press Ctrl-C. SIGKILL cannot
+undo what a `pre` hook did even when the run fails or you press Ctrl-C. SIGKILL can't
 be handled, so it skips them.
 
 Hooks run in their own process group and get no standard input, so Ctrl-C at the
@@ -259,10 +259,10 @@ subvolume, in a directory named by `staging_name` (`.rbtrfs-snapshots` by defaul
 mounts it inside its private mount namespace for the run.
 
 `"in-subvolume"` puts the snapshots in `<mountpoint>/.rbtrfs-snapshots` instead and
-leaves that directory out of the backup. Use it if the top-level subvolume cannot be
+leaves that directory out of the backup. Use it if the top-level subvolume can't be
 mounted. Profiles that back up the same subvolumes need different `staging_name`
 values.
 
 rbtrfs creates the staging directories with mode 0700 and refuses to use one that is a
-symlink or is owned by another user, so a user who can write to a subvolume cannot
+symlink or is owned by another user, so a user who can write to a subvolume can't
 redirect where snapshots are made or which ones `gc` deletes.

@@ -2,7 +2,7 @@
 
 Restore one subvolume from a backup.
 
-Writes the files recorded under `--subvol` into `--target`. Run it as root to restore ownership. With `--as-subvolume` the target is created as a new btrfs subvolume; subvolumes that were nested inside the original come back as plain directories.
+Writes the files recorded under `--subvol` into `--target`. Run it as root to restore ownership. With `--as-subvolume` the target is created as a new btrfs subvolume. Subvolumes that were nested inside the original come back as plain directories.
 
 ## Usage
 
@@ -14,7 +14,7 @@ rbtrfs restore [OPTIONS] --subvol <SUBVOL> --target <TARGET> <SNAPSHOT>
 
 ### `<SNAPSHOT>`
 
-Snapshot id, or `latest` for the newest backup from this host.
+Snapshot ID, or `latest` for the newest backup from this host.
 
 ## Options
 
@@ -46,7 +46,7 @@ Create the target as a new btrfs subvolume. Needs root, and the target must be o
 
 ### `--by-name`
 
-Restore owners by user and group name instead of numeric id. Numeric ids are the default: they are right for a restore onto the same system or a rebuilt one with the same ids, and do not depend on the names existing.
+Restore owners by user and group name instead of numeric ID. Numeric IDs are the default: they are right for a restore onto the same system or a rebuilt one with the same IDs, and don't depend on the names existing.
 
 ### `-c, --config <CONFIG>`
 

@@ -239,7 +239,7 @@ restart of the daemon doesn't change the schedule.
 
 With systemd, the daemon starts each backup in a separate unit,
 `rbtrfs-backup-PROFILE.scope`. The unit has the profile's `cpu_weight` and
-`io_weight`. Because the backup is not part of the daemon's unit, the backup
+`io_weight`. Because the backup isn't part of the daemon's unit, the backup
 continues when the daemon crashes, stops or restarts. Without the separate unit,
 systemd would stop the backup together with the daemon. That could happen between a
 pre hook and its post hook.

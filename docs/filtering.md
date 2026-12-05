@@ -18,17 +18,17 @@ exclude = ["**/.cache", "*.tmp", "node_modules/", "/home/alice/Downloads"]
 
 A pattern that starts with `/` is a full path, written the way the file appears on
 your running system, such as `/home/alice/Downloads`. rbtrfs works out which
-subvolume it belongs to from the mount point at the start of the path. You do not
+subvolume it belongs to from the mount point at the start of the path. You don't
 need to know where the snapshots are kept.
 
 The mount point part has to be written out. Wildcards work after it, as in
 `/home/*/tmp`, but not inside it: `/ho*/alice` matches nothing.
 
-A pattern that does not start with `/` matches at any depth, in every subvolume.
+A pattern that doesn't start with `/` matches at any depth, in every subvolume.
 
 A trailing `/` limits a pattern to directories.
 
-NB: do not start a pattern with `!`. Patterns are exclusions already, and rbtrfs
+**Note:** Don't start a pattern with `!`. Patterns are exclusions already, and rbtrfs
 rejects a leading `!`.
 
 ## Cache directories and other markers
@@ -48,7 +48,7 @@ exclude_if_present = ["CACHEDIR.TAG", ".nobackup"]   # also skip directories hol
 exclude_if_present = []                              # skip nothing, back up caches too
 ```
 
-The directory is skipped completely. It is not even stored as an empty directory.
+The directory is skipped completely. It isn't even stored as an empty directory.
 rbtrfs only checks that the file exists, not that it holds the signature.
 
 Anyone who can write into a directory can put a marker in it and so keep it out of
@@ -71,7 +71,7 @@ The dry run shows these too, with the reason in brackets:
       47.7 GB  /home/alice/projects/rbtrfs/target  (contains CACHEDIR.TAG)
 ```
 
-## Checking what your patterns do
+## Check what your patterns do
 
 A dry run walks the selected paths with the same matcher a backup uses and reports
 how much would be stored and which paths are skipped, largest first. It reads file
@@ -88,7 +88,7 @@ effect of an `exclude` before you commit to a backup:
 ```
 
 Sizes are the files' apparent sizes, before compression and deduplication. Run it as
-root to include directories your own user cannot read. Add `--no-scan` to skip the
+root to include directories your own user can't read. Add `--no-scan` to skip the
 walk and print only the plan.
 
 Files outside the selected subvolumes and the `extra_paths` are never backed up. See

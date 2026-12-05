@@ -10,7 +10,7 @@
 | `opendal:<service>` | an OpenDAL service such as `s3`, `b2`, `sftp`, `gcs` or `azblob` |
 
 Only local paths, and the OpenDAL `fs` service, are covered by the tests. The others
-are accepted but untested. restic's own `sftp:` and `s3:` URLs are not recognised.
+are accepted but untested. restic's own `sftp:` and `s3:` URLs aren't recognized.
 Use `opendal:sftp` or `opendal:s3`, or an rclone remote.
 
 `backup` creates the repository on the first run. To create it yourself, run
@@ -60,13 +60,13 @@ For `rest:` the keys are `retry` and `timeout`. A local path takes none.
 The option names belong to rustic, not rbtrfs, and they can change when rustic is
 updated. If a key is wrong the backend reports it.
 
-NB: this table often holds credentials. Keep the config file readable by root only.
+**Note:** This table often holds credentials. Keep the config file readable by root only.
 rbtrfs warns if it contains a key that looks like a credential (`key`, `secret`,
 `token`, `pass`) and the file is readable by others.
 
 ### rclone
 
-rbtrfs does not read or copy your rclone config. rustic starts `rclone` as a child
+rbtrfs doesn't read or copy your rclone config. rustic starts `rclone` as a child
 process, and rclone looks for its config the usual way: `--config`, then
 `$RCLONE_CONFIG`, then `~/.config/rclone/rclone.conf`. `backup`, `gc` and `forget`
 run as root, so that last path is root's home, not yours. Either put the config
@@ -86,11 +86,11 @@ rustic can split a repository into a hot part (metadata, snapshots) and a cold p
 (data), for example on cheap archive storage. Set `repository_hot` to the hot
 location. `backend_options_hot` and `backend_options_cold` apply to one part, and
 `backend_options` to both. `backend_options_hot` needs `repository_hot`. This is
-passed to rustic as is and has not been tested with rbtrfs.
+passed to rustic as is and hasn't been tested with rbtrfs.
 
 ## A share that is not mounted on the host
 
-If the repository is on NFS, CIFS or similar and the share is not mounted on the
+If the repository is on NFS, CIFS or similar and the share isn't mounted on the
 host, rbtrfs can mount it for the run:
 
 ```toml
@@ -110,20 +110,20 @@ usual. `type` can be anything `mount(8)` accepts.
 
 `repository` is relative to `target`, so `"restic/mybox"` means
 `/run/rbtrfs/repo/restic/mybox`. Use `"."` for the root of the share. You can also
-write the full path, but it has to be below `target`, and a relative path cannot
-contain `..`. The directory is created on the first backup if it does not exist.
+write the full path, but it has to be below `target`, and a relative path can't
+contain `..`. The directory is created on the first backup if it doesn't exist.
 
 The mount is private to rbtrfs: it never appears in the host's mount table. It goes
 away when the last process in rbtrfs' mount namespace exits (rbtrfs and anything it
 started, such as `rclone` or a hook), even if rbtrfs is killed. The empty mount-point
 directory under `/run` stays.
 
-NB: because the mount lives in a private mount namespace, every command that opens
+**Note:** Because the mount lives in a private mount namespace, every command that opens
 the repository then needs root, including `snapshots`, `ls`, `dump`, `restore`
 and `backup --dry-run`.
 
 The test suite uses a local filesystem as a stand-in for the share. NFS has been used
-by hand against a real server, but is not part of the tests.
+by hand against a real server, but isn't part of the tests.
 
 If the share is already mounted on the host, skip all this and point `repository`
 at the mounted path.

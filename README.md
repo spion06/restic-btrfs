@@ -33,7 +33,7 @@ one restic snapshot containing `/`, `/home`, `/srv` and whatever else you chose.
 - Runs from a systemd timer, cron or its own optional daemon
 - Generates its own man page and shell completions
 
-btrfs cannot snapshot several subvolumes atomically, so two files in different
+btrfs can't snapshot several subvolumes atomically, so two files in different
 subvolumes may be a few milliseconds apart. Each file is consistent. Hooks
 let you run your own commands just before and after the snapshots are taken.
 
@@ -94,9 +94,9 @@ start and cancel backups from it. For setup steps, see
 - [Architecture](docs/architecture.md)
 - [Contributing](CONTRIBUTING.md) and [changelog](CHANGELOG.md)
 
-NB: do not run `restic prune` while a backup might be running, and do not use
+**Caution:** Don't run `restic prune` while a backup might be running, and don't use
 `forget --prune --instant-delete` unless nothing else is using the repository.
-rbtrfs cannot take restic's repository lock. See
+rbtrfs can't take restic's repository lock. See
 [maintenance](docs/maintenance.md#concurrency).
 
 ## Downloads
