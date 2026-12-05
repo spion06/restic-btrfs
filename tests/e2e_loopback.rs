@@ -1648,7 +1648,13 @@ fn write_valid(path: &Path, seed: u64) {
         ".{}.tmp",
         path.file_name().unwrap().to_string_lossy()
     ));
-    fs::write(&tmp, content).unwrap();
+    // The usual safe write: data on disk first, then the rename. Without the fsync,
+    // a snapshot taken between the rename and the delayed write-back holds the new
+    // name without its data, the same as after a power loss.
+    let mut f = fs::File::create(&tmp).unwrap();
+    std::io::Write::write_all(&mut f, &content).unwrap();
+    f.sync_all().unwrap();
+    drop(f);
     fs::rename(&tmp, path).unwrap(); // readers (and snapshots) see old or new, never half
 }
 
@@ -2568,11 +2574,13 @@ fn hooks_do_not_receive_the_terminals_ctrl_c() {
     e2e!();
     use std::os::unix::process::CommandExt;
     let fx = Fx::new("hooksig", &["@a"]);
+    let started = fx.base().join("hook-started");
     let marker = fx.base().join("hook-finished");
     fx.write_cfg(
         &fx.mounts.clone(),
         &format!(
-            "[profile.default.hooks]\npre = [\"sleep 2; touch '{}'\"]\n",
+            "[profile.default.hooks]\npre = [\"touch '{}'; sleep 2; touch '{}'\"]\n",
+            started.display(),
             marker.display()
         ),
     );
@@ -2584,7 +2592,9 @@ fn hooks_do_not_receive_the_terminals_ctrl_c() {
         .stdout(Stdio::null())
         .spawn()
         .unwrap();
-    std::thread::sleep(Duration::from_millis(800));
+    // Signal while the hook runs. Before it starts, rbtrfs rightly stops without it.
+    wait_until(20, "the pre hook", || started.exists());
+    std::thread::sleep(Duration::from_millis(200));
     sh(&format!("kill -INT -- -{}", child.id()));
     let out = child.wait_with_output().unwrap();
     assert!(!out.status.success());
