@@ -3,6 +3,12 @@
 All notable changes are documented here. Entries from 0.1.1 on are generated from
 commit messages when a release is made; see [CONTRIBUTING.md](CONTRIBUTING.md#releasing).
 
+## 0.1.4 - 2026-12-05
+
+### Added
+
+- Add `cp` to copy files and directories out of a backup
+
 ## 0.1.3 - 2026-12-05
 
 ### Added
