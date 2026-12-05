@@ -1,0 +1,36 @@
+# /etc/systemd/system/rbtrfs-daemon.service
+#
+# Runs `rbtrfs daemon`: backups on the schedule in the config's [daemon] table, and
+# on request from the tray icon. Without an `interval` it schedules nothing and a
+# timer (rbtrfs.timer) can keep scheduling. See docs/daemon.md.
+[Unit]
+Description=rbtrfs backup daemon
+Documentation=https://spion06.github.io/restic-btrfs/daemon.html
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/rbtrfs daemon
+ExecReload=/bin/kill -HUP $MAINPID
+# On stop, signal only the daemon. It passes SIGTERM on to a running backup, which
+# finishes its post hooks before it exits; the default would signal the hooks too.
+KillMode=mixed
+TimeoutStopSec=10min
+Restart=on-failure
+RestartSec=30s
+# Status and history for `rbtrfs status` and the tray. Kept when the daemon stops,
+# because backups run from a timer or a shell write there too.
+RuntimeDirectory=rbtrfs-status
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+StateDirectory=rbtrfs
+StateDirectoryMode=0755
+# Backups started by the daemon run in this unit's cgroup: keep them out of the way
+# of other programs (see Priority in the configuration page).
+Nice=10
+CPUWeight=20
+IOWeight=20
+
+[Install]
+WantedBy=multi-user.target

@@ -37,6 +37,8 @@ keep_local = 2
 # cpu_weight = 20           # systemd CPUWeight while the machine is busy (normal = 100)
 # io_weight = 20
 keep_local_days = 3
+# Live status and run history for `rbtrfs status` and the tray icon (default true).
+# status = false
 
 # `rbtrfs forget` thins the repository with this policy (required by that command).
 [profile.default.retention]
@@ -50,3 +52,14 @@ keep_monthly = 12
 pre = []
 post = []
 on_failure = "abort"
+
+# Only for `rbtrfs daemon` (other commands ignore it). Without `interval` the
+# daemon schedules nothing and only runs backups asked for by the tray icon, so a
+# systemd timer can keep scheduling. See docs/daemon.md.
+# [daemon]
+# profiles      = ["default"]
+# interval      = "1h"      # "30m", "2h", "1d"; unset or "off": no schedule
+# forget        = true      # `forget --prune` after each backup that saved a snapshot
+# retry_after   = "10m"     # after a failed backup
+# startup_delay = "2m"      # before an overdue backup when the daemon starts
+# control_group = "wheel"   # who may start and cancel backups from the tray

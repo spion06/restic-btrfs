@@ -1,0 +1,18 @@
+# ~/.config/systemd/user/rbtrfs-tray.service
+#
+# The tray icon, started with the desktop session:
+#   systemctl --user enable --now rbtrfs-tray.service
+# (Or copy contrib/desktop/rbtrfs-tray.desktop to ~/.config/autostart/ instead.)
+[Unit]
+Description=rbtrfs tray icon
+Documentation=https://spion06.github.io/restic-btrfs/daemon.html
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/local/bin/rbtrfs-tray
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=graphical-session.target

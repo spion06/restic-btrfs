@@ -32,6 +32,15 @@ bindings. `.github/scripts/install-libbtrfsutil.sh` builds and installs a curren
     cd restic-btrfs
     cargo install --path .
 
+## The tray icon
+
+The tray icon is a separate program, `rbtrfs-tray`, built only on request because
+it pulls in a D-Bus library:
+
+    cargo install --path . --features tray
+
+See [Daemon, status and tray](daemon.md#the-tray-icon) to start it with your session.
+
 ## Man page and completions
 
 The binary prints both itself:

@@ -80,8 +80,10 @@ SIGINT, SIGTERM and SIGHUP sent to rbtrfs are held until they finish. See
 
 ## Schedule
 
-rbtrfs has no daemon. Run it from a systemd timer or cron. This service backs up and
-then applies the retention policy:
+Run rbtrfs from a systemd timer or cron, as shown here, or let `rbtrfs daemon`
+schedule it (see [Daemon, status and tray](daemon.md)). Either way, `rbtrfs status`
+and the tray icon show the runs. This service backs up and then applies the retention
+policy:
 
 ```ini
 # /etc/systemd/system/rbtrfs.service

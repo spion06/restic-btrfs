@@ -42,6 +42,7 @@ keep_daily = 7
 | `exclude_if_present` | `["CACHEDIR.TAG"]` | Skip directories that contain a file with one of these names. See [Filtering](filtering.md#cache-directories-and-other-markers). |
 | `report_excluded` | `false` | List the directories left out by `exclude_if_present` or `exclude_if_xattr` during a backup. See [Filtering](filtering.md#cache-directories-and-other-markers). |
 | `exclude_if_xattr` | `[]` | Skip files and directories that have one of these extended attributes. |
+| `status` | `true` | Write live status and run history for `rbtrfs status`, the daemon and the tray icon. While it is on, a backup also measures the size of what it reads, to show a percentage. See [Daemon, status and tray](daemon.md). |
 | `auto_init` | `true` | Create the repository on the first backup. With `false`, `backup` fails if there is none; create it with `rbtrfs init`. `backup --no-init` does the same for one run. |
 | `tags` | `["rbtrfs"]` | Tags to put on each backup. |
 | `keep_local` | `1` | How many of the newest local snapshots to keep for each subvolume. |

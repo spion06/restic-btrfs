@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=rbtrfs tray
+Comment=Shows rbtrfs backups: running, progress, last backup
+Exec=/usr/local/bin/rbtrfs-tray
+Icon=backup
+Terminal=false
+Categories=System;Utility;
+X-GNOME-Autostart-enabled=true

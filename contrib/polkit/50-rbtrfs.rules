@@ -1,0 +1,14 @@
+// /etc/polkit-1/rules.d/50-rbtrfs.rules
+//
+// Only needed WITHOUT `rbtrfs daemon`: lets members of `wheel` start and stop
+// rbtrfs.service without a password, which is what the tray's "Back up now" and
+// "Cancel" do when no daemon runs. With the daemon, use `control_group` in the
+// config's [daemon] table instead.
+polkit.addRule(function (action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "rbtrfs.service" &&
+        (action.lookup("verb") == "start" || action.lookup("verb") == "stop") &&
+        subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+    }
+});

@@ -29,6 +29,8 @@ one restic snapshot containing `/`, `/home`, `/srv` and whatever else you chose.
 - Restores to a directory or a new btrfs subvolume, and can list and print files from a backup
 - Stores to a local path, a REST server, rclone or an OpenDAL service such as S3 ([repository](docs/repository.md))
 - Can mount an NFS or CIFS repository privately for the run ([repository](docs/repository.md#a-share-that-is-not-mounted-on-the-host))
+- Shows what it is doing: `rbtrfs status`, and an optional tray icon (a wedge of cheese, or butter while a backup runs) with progress, the last backup and a "Back up now" button ([daemon, status and tray](docs/daemon.md))
+- Runs from a systemd timer, cron, or its own optional daemon
 - Generates its own man page and shell completions
 
 btrfs cannot snapshot several subvolumes atomically, so two files in different
