@@ -17,7 +17,7 @@
 # Running it
 
 - [Maintenance and safety](maintenance.md)
-- [Daemon, status and tray](daemon.md)
+- [Status, daemon and tray icon](daemon.md)
 
 # Reference
 

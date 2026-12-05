@@ -58,7 +58,7 @@ on_failure = "abort"
 # systemd timer can keep scheduling. See docs/daemon.md.
 # [daemon]
 # profiles      = ["default"]
-# interval      = "1h"      # "30m", "2h", "1d"; unset or "off": no schedule
+# interval      = "1h"      # "30m", "2h" or "1d". Unset or "off": no schedule
 # forget        = true      # `forget --prune` after each backup that saved a snapshot
 # retry_after   = "10m"     # after a failed backup
 # startup_delay = "2m"      # before an overdue backup when the daemon starts

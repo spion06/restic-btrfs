@@ -1,8 +1,8 @@
 # rbtrfs status
 
-Show whether a backup is running, its progress, and how the last ones went.
+Show the progress of a running backup and the result of the last backups.
 
-Reads the status that `backup` and `forget` write while they run (`/run/rbtrfs-status`) and their run history (`/var/lib/rbtrfs`), so it needs neither root nor the config file. It also shows runs started from a systemd timer, a shell or the daemon.
+Reads the files that `backup` and `forget` write in `/run/rbtrfs-status` and `/var/lib/rbtrfs`. Needs neither root nor the config file. Shows backups from the daemon, a systemd timer and a shell.
 
 ## Usage
 
@@ -14,7 +14,7 @@ rbtrfs status [OPTIONS]
 
 ### `--profile <PROFILE>`
 
-Only this profile. By default every profile that has run.
+Show only this profile. Default: every profile that has a record, and the daemon's profiles.
 
 ### `--json`
 

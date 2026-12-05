@@ -29,8 +29,8 @@ one restic snapshot containing `/`, `/home`, `/srv` and whatever else you chose.
 - Restores to a directory or a new btrfs subvolume, and can list and print files from a backup
 - Stores to a local path, a REST server, rclone or an OpenDAL service such as S3 ([repository](docs/repository.md))
 - Can mount an NFS or CIFS repository privately for the run ([repository](docs/repository.md#a-share-that-is-not-mounted-on-the-host))
-- Shows what it is doing: `rbtrfs status`, and an optional tray icon (a wedge of cheese, or butter while a backup runs) with progress, the last backup and a "Back up now" button ([daemon, status and tray](docs/daemon.md))
-- Runs from a systemd timer, cron, or its own optional daemon
+- Shows the progress of a backup and the result of the last one, with `rbtrfs status` or a tray icon ([status, daemon and tray icon](docs/daemon.md))
+- Runs from a systemd timer, cron or its own optional daemon
 - Generates its own man page and shell completions
 
 btrfs cannot snapshot several subvolumes atomically, so two files in different
@@ -56,7 +56,7 @@ exclude       = ["**/.cache", "*.tmp"]
 
 ## Status, daemon and tray icon
 
-Every backup records what it is doing, so you can check on it without root:
+To check on a backup, run `rbtrfs status`. You don't need root.
 
     $ rbtrfs status
     profile default
@@ -64,19 +64,20 @@ Every backup records what it is doing, so you can check on it without root:
       last backup: succeeded 1h 58m ago (took 41s), snapshot 3fa9c1d2
       next backup: in 2m 4s (daemon)
 
-Schedule backups with a systemd timer ([usage](docs/usage.md#schedule)), or let
-`rbtrfs daemon` do it:
+To schedule backups, use a systemd timer ([usage](docs/usage.md#schedule)) or
+`rbtrfs daemon`. To let the daemon back up every hour, add this table to the config
+file:
 
 ```toml
 [daemon]
 interval      = "1h"
-control_group = "wheel"   # who may start and cancel backups from the tray
+control_group = "wheel"   # who may start and cancel backups from the tray icon
 ```
 
-`rbtrfs-tray` (built with `--features tray`) puts a wedge of cheese in the system
-tray, and a block of butter while a backup runs, with its progress, the last and next
-backup, and "Back up now" and "Cancel" in its menu. Example units are in `contrib/`.
-See [daemon, status and tray](docs/daemon.md).
+The tray icon, `rbtrfs-tray`, shows a wedge of cheese, or a block of butter while a
+backup runs. Its menu shows the progress and the last and next backup. You can also
+start and cancel backups from it. For setup steps, see
+[Status, daemon and tray icon](docs/daemon.md).
 
 ## Installation and documentation
 
@@ -88,7 +89,7 @@ See [daemon, status and tray](docs/daemon.md).
 - [Filtering](docs/filtering.md)
 - [Repository](docs/repository.md)
 - [Maintenance and safety](docs/maintenance.md)
-- [Daemon, status and tray](docs/daemon.md)
+- [Status, daemon and tray icon](docs/daemon.md)
 - [Command reference](docs/commands/index.md)
 - [Architecture](docs/architecture.md)
 - [Contributing](CONTRIBUTING.md) and [changelog](CHANGELOG.md)

@@ -101,27 +101,27 @@ pub enum Command {
         #[arg(long)]
         report_excluded: bool,
     },
-    /// Run as a service: start backups on a schedule or on request.
+    /// Run as a service that starts backups on a schedule or on request.
     ///
-    /// Starts `rbtrfs backup` (then `rbtrfs forget --prune`) for the profiles in the
-    /// config's `[daemon]` table every `interval`, counting from the last backup,
-    /// whoever started it. Without an `interval` it schedules nothing and only runs
-    /// backups asked for through its socket, so a systemd timer can keep
-    /// scheduling. The tray icon and `rbtrfs status` talk to it over
+    /// Runs `rbtrfs backup` for each profile in the `[daemon]` table of the config
+    /// file, and then `rbtrfs forget --prune` unless `forget = false`. The next backup is due `interval` after
+    /// the last backup finished, also if a timer or a shell started that backup. If
+    /// `interval` is not set, the daemon starts backups only when the tray icon asks
+    /// for one. The tray icon and `rbtrfs status` connect to the daemon through
     /// `/run/rbtrfs-status/control.sock`.
     ///
-    /// Needs root. SIGHUP reloads the config. SIGTERM ends the daemon but leaves a
-    /// running backup alone (it has a systemd scope of its own); the next daemon
-    /// picks it up, also after a crash.
+    /// Needs root. SIGHUP reads the config file again. SIGTERM stops the daemon. A
+    /// running backup continues in its own systemd unit, and the next daemon finds
+    /// it. This also applies after a crash.
     Daemon,
-    /// Show whether a backup is running, its progress, and how the last ones went.
+    /// Show the progress of a running backup and the result of the last backups.
     ///
-    /// Reads the status that `backup` and `forget` write while they run
-    /// (`/run/rbtrfs-status`) and their run history (`/var/lib/rbtrfs`), so it
-    /// needs neither root nor the config file. It also shows runs started from a
-    /// systemd timer, a shell or the daemon.
+    /// Reads the files that `backup` and `forget` write in `/run/rbtrfs-status` and
+    /// `/var/lib/rbtrfs`. Needs neither root nor the config file. Shows backups from
+    /// the daemon, a systemd timer and a shell.
     Status {
-        /// Only this profile. By default every profile that has run.
+        /// Show only this profile. Default: every profile that has a record, and the
+        /// daemon's profiles.
         #[arg(long)]
         profile: Option<String>,
         /// Print JSON instead of text.

@@ -34,12 +34,13 @@ bindings. `.github/scripts/install-libbtrfsutil.sh` builds and installs a curren
 
 ## The tray icon
 
-The tray icon is a separate program, `rbtrfs-tray`, built only on request because
-it pulls in a D-Bus library:
+The tray icon is a separate program, `rbtrfs-tray`. The release tarballs don't
+include it. To build it from source, add `--features tray`:
 
     cargo install --path . --features tray
 
-See [Daemon, status and tray](daemon.md#the-tray-icon) to start it with your session.
+To start the tray icon with your desktop session, see
+[Set up the tray icon](daemon.md#set-up-the-tray-icon).
 
 ## Man page and completions
 

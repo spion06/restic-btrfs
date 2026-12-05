@@ -38,8 +38,8 @@ Commands use the profile called `default` unless you pass `--profile NAME`:
 Profiles are independent. Nothing is inherited from `default`. If two profiles back
 up the same subvolumes, give them different `staging_name` values.
 
-One table sits outside the profiles: `[daemon]`, read only by `rbtrfs daemon`. See
-[Daemon, status and tray](daemon.md#the-daemon-table).
+The `[daemon]` table is not part of a profile. Only `rbtrfs daemon` reads it. See
+[The `[daemon]` table](daemon.md#the-daemon-table).
 
 ## Sub-tables
 

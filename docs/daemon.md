@@ -1,36 +1,16 @@
-# Daemon, status and tray
+# Status, daemon and tray icon
 
-rbtrfs records what each run is doing, so you can see whether a backup is running, how
-far it has got and how the last ones went. You can look with `rbtrfs status`, or
-with a tray icon on the desktop. An optional daemon can schedule backups and lets the
-tray icon start and cancel them.
+rbtrfs records what every backup is doing. You can check on a backup with
+`rbtrfs status` or with a tray icon on your desktop. An optional daemon can schedule
+backups and lets the tray icon start and cancel them.
 
-Nothing here replaces running rbtrfs yourself or from a systemd timer: those runs
-are recorded and shown the same way.
+You don't need the daemon to use `rbtrfs status` or the tray icon. They also show
+backups that you run by hand or from a systemd timer.
 
-## What is recorded
+## Check on a backup
 
-Every `backup` and `forget` run (not `--dry-run`) writes:
-
-- `/run/rbtrfs-status/<profile>.json`: the run in progress, updated as it goes. It
-  holds the phase (taking snapshots, backing up, merging, …), which part of the backup
-  is being written (`/home`, 2 of 4) and how many bytes of it are done.
-- `/var/lib/rbtrfs/history-<profile>.jsonl`: one line per finished run (the last 50),
-  with its outcome (`success`, `partial`, `failed` or `interrupted`), when it ran,
-  the snapshot it made and the error, if any.
-
-Both are readable by everyone. They hold no passwords, only paths, sizes, snapshot
-ids and error messages. A run that was killed (SIGKILL, power loss) cannot record
-its end; it shows as `interrupted`, and the next run writes it into the history.
-
-To show a percentage, the backup engine measures the size of what it reads,
-alongside the backup itself. That is an extra pass over the file metadata. Set
-`status = false` in a profile to turn off both the files and that pass.
-
-`RBTRFS_STATUS_DIR` and `RBTRFS_STATE_DIR` move the two directories (the test suite
-uses them).
-
-## rbtrfs status
+Run `rbtrfs status`. You don't need root, and you don't need to be able to read the
+config file.
 
     $ rbtrfs status
     profile default
@@ -39,155 +19,240 @@ uses them).
       next backup: in 2m 4s (daemon)
     daemon 0.1.2 (pid 812): backs up every 2h 0m
 
-It needs neither root nor the config file (which is usually readable only by root).
-`--json` prints the same information as JSON, and `--profile NAME` limits it to one
-profile.
+To see one profile only, add `--profile NAME`. To get the same information as JSON,
+add `--json`.
 
-## Three ways to schedule
+## Choose how to schedule backups
 
-1. **A systemd timer (or cron) only.** This is the setup from
-   [Usage](usage.md#schedule), unchanged. `rbtrfs status` and the tray icon show its
-   runs, and the tray shows the timer's next run. Without a daemon, the tray's "Back
-   up now" runs `systemctl start rbtrfs.service`, which asks for your password unless
-   a [polkit rule](#without-the-daemon-polkit) allows it.
-2. **A timer, plus the daemon without a schedule.** Leave `interval` out of
-   `[daemon]`. The timer keeps scheduling, and the daemon only serves the tray's
-   "Back up now" and "Cancel", for the users in `control_group`, without polkit.
-3. **The daemon with a schedule.** Set `interval` and disable the timer
-   (`systemctl disable --now rbtrfs.timer`).
+Pick one of these setups:
 
-If the timer and the daemon's schedule are both on, nothing breaks: only one rbtrfs
-run can hold the run lock, and the daemon tries again a minute later. It does warn at
-start-up, because you probably want only one of them.
+- **If you want to keep your systemd timer or cron job,** keep it. `rbtrfs status`
+  and the tray icon show its backups, and the tray icon shows the timer's next run.
+  You don't need the daemon. Without the daemon, the tray icon's **Back up now** asks
+  for your password. To avoid that, [install the polkit rule](#start-backups-from-the-tray-icon-without-the-daemon).
+- **If you want to keep the timer but start backups from the tray icon without a
+  password,** [set up the daemon](#set-up-the-daemon) without an `interval`. The
+  timer keeps scheduling. The daemon only starts and cancels backups for the tray icon.
+- **If you want the daemon to schedule backups,** set up the daemon with an
+  `interval`, and disable the timer.
 
-## The daemon
+Don't let the timer and the daemon both schedule backups. Nothing breaks if they do,
+because only one backup can run at a time. The daemon waits and tries again a minute
+later. But the daemon warns about it when it starts.
 
-`rbtrfs daemon` runs as root, as a systemd service. It never backs up by itself. It
-starts `rbtrfs backup --profile NAME` and then `rbtrfs forget --prune --profile NAME`
-as child processes, so these runs behave exactly like runs from a shell: same mount
-namespace, priority, hooks, signal handling, lock and exit codes. Their output goes to
-the daemon's journal.
+## Set up the daemon
 
-The next backup is due `interval` after the last one finished, whoever started that
-one, so a backup you run by hand also moves the schedule. A failed or interrupted
-backup is retried after `retry_after` instead. When the daemon starts and a backup is
-overdue (the machine was off, say), it runs after `startup_delay`. The daemon keeps no
-state of its own, so a restart loses nothing.
+Before you start, upgrade every copy of `rbtrfs` that reads your config file.
+Versions before the daemon don't accept the `[daemon]` table and fail. A systemd
+timer might still run an older copy.
 
-`systemctl reload rbtrfs-daemon` (SIGHUP) reads the config again.
+1. Add a `[daemon]` table to `/etc/rbtrfs/config.toml`. Put it at the end of the file.
 
-### Crashes and restarts
+    ```toml
+    [daemon]
+    interval      = "1h"      # leave this out if a timer schedules backups
+    control_group = "wheel"   # who may start and cancel backups from the tray icon
+    ```
 
-Under systemd, the daemon starts each run in a transient scope of its own,
-`rbtrfs-backup-<profile>.scope` (or `rbtrfs-forget-…`), outside the daemon's
-cgroup. That scope carries the profile's `cpu_weight` and `io_weight`.
-Because of it, a daemon that crashes, is stopped or is restarted leaves a running
-backup alone. Without the scope, systemd would kill the backup along with the
-daemon, possibly between a pre hook and its post hook. `Restart=on-failure` in the
-unit brings the daemon back, and the new daemon:
+    For all settings, see [The `[daemon]` table](#the-daemon-table).
 
-- finds the run through its status file, reports it as running (to `rbtrfs status`
-  and the tray) and does not start another one;
-- can still cancel it;
-- runs the `forget --prune` that follows a backup, once the backup is done. Whether
-  one is still owed comes from the history, where runs the daemon started are
-  marked `started_by: daemon`;
-- records a run that died meanwhile as interrupted, and retries it after
-  `retry_after`.
+2. Check the config file:
 
-So `systemctl restart rbtrfs-daemon`, after an upgrade for instance, does not throw
-away a backup that is half done. To stop a backup, cancel it from the tray, or
-`systemctl stop rbtrfs-backup-<profile>.scope`. Its post hooks still run. At
-shutdown, systemd stops the scope the same way.
+        sudo rbtrfs backup --dry-run --no-scan
 
-### The [daemon] table
+3. Install the systemd unit:
 
-```toml
-[daemon]
-profiles      = ["default"]   # backed up one after another
-interval      = "2h"          # unset or "off": no schedule
-forget        = true          # `forget --prune` after each backup that saved a snapshot
-retry_after   = "10m"
-startup_delay = "2m"
-control_group = "wheel"
-```
+        sudo cp contrib/systemd/rbtrfs-daemon.service /etc/systemd/system/
+        sudo systemctl daemon-reload
+
+    If `rbtrfs` is not in `/usr/local/bin`, change the path in `ExecStart=`.
+
+4. If the daemon schedules backups, disable the timer:
+
+        sudo systemctl disable --now rbtrfs.timer
+
+5. Start the daemon:
+
+        sudo systemctl enable --now rbtrfs-daemon.service
+
+6. Check that the daemon runs:
+
+        rbtrfs status
+
+    The last line shows the daemon. If the daemon has no record of a backup yet, the
+    first backup starts after two minutes (`startup_delay`).
+
+To read the daemon's log, run `journalctl -u rbtrfs-daemon`. After you change the
+config file, run `sudo systemctl reload rbtrfs-daemon`.
+
+## Set up the tray icon
+
+The tray icon works in KDE Plasma and other desktops that support
+StatusNotifierItem. In GNOME, install the AppIndicator extension first.
+
+1. Build `rbtrfs-tray`:
+
+        cargo install --path . --features tray
+
+    For the build requirements, see [Install](install.md#from-source).
+
+2. Start the tray icon with your desktop session:
+
+        mkdir -p ~/.config/systemd/user
+        cp contrib/systemd/rbtrfs-tray.service ~/.config/systemd/user/
+        systemctl --user enable --now rbtrfs-tray.service
+
+    If you don't use systemd user units, copy `contrib/desktop/rbtrfs-tray.desktop`
+    to `~/.config/autostart/` instead.
+
+The tray icon runs as your user. It doesn't need root.
+
+### Start backups from the tray icon without the daemon
+
+Without the daemon, **Back up now** and **Cancel running backup** run
+`systemctl start rbtrfs.service` and `systemctl stop rbtrfs.service`. By default,
+systemd asks for an administrator password for that. To let members of the `wheel`
+group do it without a password, install the polkit rule:
+
+    sudo cp contrib/polkit/50-rbtrfs.rules /etc/polkit-1/rules.d/
+
+## Stop a backup
+
+Use one of these:
+
+- Click **Cancel running backup** in the tray icon menu.
+- Run `sudo systemctl stop rbtrfs-backup-PROFILE.scope` for a backup that the daemon
+  started.
+- Run `sudo systemctl stop rbtrfs.service` for a backup that the timer started.
+
+In every case, rbtrfs runs the post hooks before it stops. Stopping or restarting
+the daemon doesn't stop a backup. See [Crashes and restarts](#crashes-and-restarts).
+
+## Reference
+
+### The `[daemon]` table
+
+`rbtrfs daemon` reads the `[daemon]` table. Other commands ignore it. The table is
+not part of a profile.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `profiles` | `["default"]` | Profiles the daemon backs up. Each must exist. |
-| `interval` | unset | Time between backups: `"90s"`, `"30m"`, `"2h"`, `"1d"` or a mix such as `"1h30m"`, at least `"1m"`. Unset or `"off"`: the daemon schedules nothing. |
-| `forget` | `true` | After a backup that saved a snapshot (exit 0 or 3), run `forget --prune`. Needs a `[profile.NAME.retention]` policy. |
-| `retry_after` | `"10m"` | After a failed or interrupted backup, try again this much later (or after `interval`, if that is sooner). |
-| `startup_delay` | `"2m"` | When the daemon starts with a backup overdue, wait this long first. |
-| `control_group` | unset | Members of this group may start and cancel backups through the daemon. Root always may. Anyone may read the status. |
+| `profiles` | `["default"]` | The profiles to back up, one after the other. Each profile must exist. |
+| `interval` | unset | The time between backups, such as `"30m"`, `"2h"`, `"1d"` or `"1h30m"`. The minimum is `"1m"`. If `interval` is unset or `"off"`, the daemon doesn't schedule backups. |
+| `forget` | `true` | Run `forget --prune` after each backup that saved a snapshot (exit code 0 or 3). The profile needs a `[profile.NAME.retention]` table. |
+| `retry_after` | `"10m"` | After a backup fails or is interrupted, the daemon tries again after this time, or after `interval` if that is shorter. |
+| `startup_delay` | `"2m"` | When the daemon starts and a backup is overdue, the daemon waits this long before it starts the backup. |
+| `control_group` | unset | Members of this group can start and cancel backups through the daemon. Root always can. Everyone can read the status. |
 
-Older versions of rbtrfs do not know `[daemon]` and refuse a config file that has
-it. Upgrade every `rbtrfs` that reads the file (a timer may still run an old copy)
-before you add it.
+Durations use the units `s`, `m`, `h` and `d`.
+
+### The tray icon
+
+The picture shows the state of the backups:
+
+| Picture | Meaning |
+|---|---|
+| Wedge of cheese | The last backup succeeded. |
+| Grey cheese | No backup is recorded yet. |
+| Block of butter with a knife | A backup is running. The bar under it shows the progress. |
+| Cheese with an orange badge | The last backup saved a snapshot, but some files vanished while rbtrfs read them. |
+| Cheese with a red badge | The last backup failed or was interrupted, or the last good backup is overdue. |
+
+A backup is overdue after twice the daemon's `interval`. If the daemon doesn't
+schedule backups, a backup is overdue after one day (`--overdue`).
+
+Point at the icon to see the progress and the last and next backup. Click the icon
+to see the same information as a notification. The menu has these items:
+
+| Item | What it does |
+|---|---|
+| **Back up now** | Asks the daemon for a backup. Without the daemon, runs `systemctl start rbtrfs.service`. With the daemon and more than one profile, a submenu lets you pick a profile or all of them. |
+| **Cancel running backup** | Asks the daemon to cancel the backup. Without the daemon, runs `systemctl stop rbtrfs.service`. |
+| **Recent runs** | Lists the last ten backups and forgets. |
+| **Show log** | Opens the journal of the daemon, or of `rbtrfs.service` without the daemon, in a terminal. |
+| **Quit** | Closes the tray icon. |
+
+The tray icon shows a notification when a backup or forget fails, is interrupted or
+completes with vanished files.
+
+`rbtrfs-tray` has these options:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--profile NAME` | all | Show only this profile. Repeat it for more profiles. |
+| `--notify-success` | off | Also show a notification when a backup succeeds. |
+| `--overdue DURATION` | `1d` | Show a backup as overdue after this time, if the daemon doesn't schedule backups. |
+| `--service UNIT` | `rbtrfs.service` | The unit that **Back up now** starts without the daemon. |
+| `--timer UNIT` | `rbtrfs.timer` | The timer whose next run the tray icon shows. |
+| `--daemon-unit UNIT` | `rbtrfs-daemon.service` | The unit whose journal **Show log** opens. |
+| `--export-icons DIR` | | Write the pictures as PNG files to `DIR` and exit. |
+
+### Status files
+
+Every `backup` and `forget` writes these files. A dry run writes nothing.
+
+| File | Content |
+|---|---|
+| `/run/rbtrfs-status/PROFILE.json` | The backup in progress: the phase, the part that rbtrfs writes (such as `/home`, part 2 of 4), and the bytes done. |
+| `/var/lib/rbtrfs/history-PROFILE.jsonl` | One line for each of the last 50 runs: the outcome (`success`, `partial`, `failed` or `interrupted`), the times, the snapshot and the error. |
+| `/run/rbtrfs-status/control.sock` | The daemon's socket. |
+
+Everyone can read the files. The files contain paths, sizes, snapshot IDs and error
+messages. They don't contain passwords.
+
+To show a percentage, rbtrfs reads the metadata of all files a second time, at the
+same time as the backup. To turn off the status files and this second read, set
+`status = false` in the profile.
+
+The environment variables `RBTRFS_STATUS_DIR` and `RBTRFS_STATE_DIR` change the two
+directories.
 
 ### The control socket
 
-The daemon listens on `/run/rbtrfs-status/control.sock`. Each connection sends one
-JSON line and gets one back:
+The daemon reads one JSON line from each connection and answers with one JSON line.
+It accepts these requests:
 
     {"cmd":"status"}
-    {"cmd":"backup_now"}                    (every profile in `profiles`)
+    {"cmd":"backup_now"}
     {"cmd":"backup_now","profile":"home"}
     {"cmd":"cancel"}
 
-The daemon checks who is asking with the socket's peer credentials. `cancel` sends
-SIGTERM to the run, as `systemctl stop` would, and the run still finishes its post
-hooks. It also cancels a run the daemon did not start, such as one from the timer.
+`backup_now` without a profile backs up every profile in `profiles`. Everyone can
+send `status`. Only root and members of `control_group` can send `backup_now` and
+`cancel`. The daemon gets the user from the socket connection.
 
-### Installing it
+## How the daemon works
 
-    sudo cp contrib/systemd/rbtrfs-daemon.service /etc/systemd/system/
-    sudo systemctl daemon-reload
-    sudo systemctl enable --now rbtrfs-daemon.service
+The daemon doesn't back up files itself. It runs `rbtrfs backup --profile NAME` and
+then `rbtrfs forget --prune --profile NAME`. These runs work like runs from a shell.
+They use the same hooks, lock, priority settings and exit codes. Their output goes to
+the daemon's journal.
 
-The backups the daemon starts get the profile's priority settings (`nice`,
-`io_priority`, `cpu_weight`, `io_weight`), the same as a run from a shell. Edit the
-path to `rbtrfs` if it is not in `/usr/local/bin`.
+### Schedule
 
-## The tray icon
+The next backup is due `interval` after the last backup finished. The last backup can
+be from the daemon, a timer or a shell. A backup that you run by hand also moves the
+next scheduled backup. The daemon reads these times from the history file, so a
+restart of the daemon doesn't change the schedule.
 
-`rbtrfs-tray` puts an icon in the system tray of KDE Plasma and other desktops that
-support StatusNotifierItem. On GNOME this needs the AppIndicator extension. It runs
-as your user, without privileges. Build it with `--features tray`
-([Install](install.md#the-tray-icon)).
+### Crashes and restarts
 
-The icon is a wedge of cheese when all is well, and a block of butter (with a knife in
-it) while a backup runs, with a progress bar underneath. The cheese is grey before the
-first backup, and gets an orange badge after a backup in which files vanished, or a
-red one after a failed or interrupted backup, or when the last good backup is overdue.
-A backup is overdue after twice the daemon's `interval`, or after `--overdue` (default
-`1d`) when the daemon does not schedule.
+With systemd, the daemon starts each backup in a separate unit,
+`rbtrfs-backup-PROFILE.scope`. The unit has the profile's `cpu_weight` and
+`io_weight`. Because the backup is not part of the daemon's unit, the backup
+continues when the daemon crashes, stops or restarts. Without the separate unit,
+systemd would stop the backup together with the daemon. That could happen between a
+pre hook and its post hook.
 
-Hover over it for the progress and the last and next backup, or left-click for the
-same as a notification. The menu has:
+The unit restarts the daemon after a crash (`Restart=on-failure`). The new daemon
+does these things:
 
-- **Back up now**: through the daemon, or `systemctl start rbtrfs.service` without
-  one. With several profiles and the daemon, a submenu picks one or all.
-- **Cancel running backup**: through the daemon, or `systemctl stop rbtrfs.service`.
-- **Recent runs**: the last ten.
-- **Show log**: the daemon's (or the service's) journal in a terminal (`$TERMINAL`,
-  konsole, xdg-terminal-exec, gnome-terminal or xterm).
+- It finds the running backup from the status file and shows it as running.
+- It doesn't start another backup until that backup is done.
+- It can cancel the backup.
+- It runs `forget --prune` after the backup, if the old daemon would have.
+- If the backup stopped while no daemon ran, it records the backup as interrupted
+  and tries again after `retry_after`.
 
-A failed, interrupted or partial run brings up a desktop notification.
-`--notify-success` adds one for every successful backup. `rbtrfs-tray --help` lists
-the other options (`--profile`, `--service`, `--timer`, `--daemon-unit`).
-`--export-icons DIR` writes the pictures as PNG files.
-
-To start it with your session:
-
-    cp contrib/systemd/rbtrfs-tray.service ~/.config/systemd/user/
-    systemctl --user enable --now rbtrfs-tray.service
-
-or copy `contrib/desktop/rbtrfs-tray.desktop` to `~/.config/autostart/`.
-
-### Without the daemon: polkit
-
-Without the daemon, "Back up now" and "Cancel" run `systemctl start` and `stop`,
-which polkit lets only administrators do, after asking for a password.
-`contrib/polkit/50-rbtrfs.rules` lets members of `wheel` start and stop
-`rbtrfs.service` without asking. Copy it to `/etc/polkit-1/rules.d/` if you want that.
+When the system shuts down, systemd stops the backup's unit. rbtrfs then runs the
+post hooks and stops.

@@ -6,8 +6,8 @@ Every command also accepts `-c, --config <CONFIG>`.
 
 - [`rbtrfs discover`](rbtrfs_discover.md): Show btrfs filesystems, mounts and subvolumes.
 - [`rbtrfs backup`](rbtrfs_backup.md): Snapshot the selected subvolumes and back them up.
-- [`rbtrfs daemon`](rbtrfs_daemon.md): Run as a service: start backups on a schedule or on request.
-- [`rbtrfs status`](rbtrfs_status.md): Show whether a backup is running, its progress, and how the last ones went.
+- [`rbtrfs daemon`](rbtrfs_daemon.md): Run as a service that starts backups on a schedule or on request.
+- [`rbtrfs status`](rbtrfs_status.md): Show the progress of a running backup and the result of the last backups.
 - [`rbtrfs init`](rbtrfs_init.md): Create the repository.
 - [`rbtrfs snapshots`](rbtrfs_snapshots.md): List the backups in the repository.
 - [`rbtrfs restore`](rbtrfs_restore.md): Restore one subvolume from a backup.

@@ -1,10 +1,10 @@
 # rbtrfs daemon
 
-Run as a service: start backups on a schedule or on request.
+Run as a service that starts backups on a schedule or on request.
 
-Starts `rbtrfs backup` (then `rbtrfs forget --prune`) for the profiles in the config's `[daemon]` table every `interval`, counting from the last backup, whoever started it. Without an `interval` it schedules nothing and only runs backups asked for through its socket, so a systemd timer can keep scheduling. The tray icon and `rbtrfs status` talk to it over `/run/rbtrfs-status/control.sock`.
+Runs `rbtrfs backup` for each profile in the `[daemon]` table of the config file, and then `rbtrfs forget --prune` unless `forget = false`. The next backup is due `interval` after the last backup finished, also if a timer or a shell started that backup. If `interval` is not set, the daemon starts backups only when the tray icon asks for one. The tray icon and `rbtrfs status` connect to the daemon through `/run/rbtrfs-status/control.sock`.
 
-Needs root. SIGHUP reloads the config. SIGTERM ends the daemon but leaves a running backup alone (it has a systemd scope of its own); the next daemon picks it up, also after a crash.
+Needs root. SIGHUP reads the config file again. SIGTERM stops the daemon. A running backup continues in its own systemd unit, and the next daemon finds it. This also applies after a crash.
 
 ## Usage
 
