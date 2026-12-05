@@ -47,6 +47,7 @@ impl Cli {
             Backup { profile, .. }
             | Snapshots { profile, .. }
             | Restore { profile, .. }
+            | Cp { profile, .. }
             | Ls { profile, .. }
             | Dump { profile, .. }
             | Forget { profile, .. }
@@ -148,22 +149,32 @@ pub enum Command {
         #[arg(long)]
         all: bool,
     },
-    /// Restore one subvolume from a backup.
+    /// Restore a whole subvolume, or any path below one, from a backup.
     ///
-    /// Writes the files recorded under `--subvol` into `--target`. Run it as root
-    /// to restore ownership. With `--as-subvolume` the target is created as a new
-    /// btrfs subvolume. Subvolumes that were nested inside the original come back
-    /// as plain directories.
+    /// Writes the *contents* of the recorded path `--subvol` directly into
+    /// `--target`: `--subvol /home --target /mnt/r` gives `/mnt/r/alice/...`. If
+    /// `--subvol` is a file, `--target` becomes that file. The target is created if
+    /// it doesn't exist. Files that already exist in it are overwritten; files that
+    /// are not in the backup are left alone.
+    ///
+    /// Run it as root to restore ownership. With `--as-subvolume` the target is
+    /// created as a new btrfs subvolume. Subvolumes that were nested inside the
+    /// original come back as plain directories.
+    ///
+    /// To copy out a few files or directories, or to make sure nothing is
+    /// overwritten, use `rbtrfs cp`.
     Restore {
         /// Profile to use from the config file.
         #[arg(long, default_value = "default")]
         profile: String,
         /// Snapshot ID, or `latest` for the newest backup from this host.
         snapshot: String,
-        /// Recorded path of the subvolume to restore, for example `/home`.
+        /// Recorded path to restore: a subvolume such as `/home`, or any directory
+        /// or file below one, such as `/home/alice/projects`.
         #[arg(long)]
         subvol: PathBuf,
-        /// Directory to restore into.
+        /// Directory to write the contents into (or the file to write, if
+        /// `--subvol` is a file).
         #[arg(long)]
         target: PathBuf,
         /// Take `latest` from this host instead of the current one. Useful when
@@ -182,6 +193,48 @@ pub enum Command {
         /// rebuilt one with the same IDs, and don't depend on the names existing.
         #[arg(long)]
         by_name: bool,
+    },
+    /// Copy files and directories out of a backup, like `cp -r`.
+    ///
+    /// The sources are recorded paths in the backup; the destination is local. If
+    /// the destination is an existing directory or ends in `/`, each path is
+    /// copied into it under its own name:
+    /// `rbtrfs cp latest /etc/fstab /home/alice/notes ./out/` gives `./out/fstab`
+    /// and `./out/notes/...`. With a single path, the destination can also be a new
+    /// name: `rbtrfs cp latest /etc/fstab /tmp/fstab.old`. Copying a directory into
+    /// one that already exists merges the two.
+    ///
+    /// Nothing is written if a path is missing from the backup or if a file would
+    /// be overwritten; `--force` overwrites existing files. Mode and modification
+    /// time are kept. As root the owners are restored too, by numeric ID unless
+    /// `--by-name`; `--no-owner` leaves the copies owned by you.
+    Cp {
+        /// Profile to use from the config file.
+        #[arg(long, default_value = "default")]
+        profile: String,
+        /// Snapshot ID, or `latest` for the newest backup from this host.
+        snapshot: String,
+        /// Recorded paths to copy, for example `/home/alice/notes`.
+        #[arg(required = true, num_args = 1.., value_name = "SRC")]
+        sources: Vec<PathBuf>,
+        /// Local directory to copy into, or the new name for a single path.
+        #[arg(value_name = "DEST")]
+        dest: PathBuf,
+        /// Take `latest` from this host instead of the current one.
+        #[arg(long, conflicts_with = "any_host")]
+        host: Option<String>,
+        /// Take `latest` from any host.
+        #[arg(long)]
+        any_host: bool,
+        /// Overwrite files that already exist at the destination.
+        #[arg(long)]
+        force: bool,
+        /// Restore owners by user and group name instead of numeric ID.
+        #[arg(long, conflicts_with = "no_owner")]
+        by_name: bool,
+        /// Don't restore owners, even as root: the copies belong to you.
+        #[arg(long)]
+        no_owner: bool,
     },
     /// List the contents of a backup.
     Ls {
@@ -428,6 +481,32 @@ pub fn run(cli: Cli, loaded: Option<crate::config::Profile>) -> Result<()> {
             let p = loaded.clone().expect("profile loaded for this command");
             let host = host_filter(host, *any_host);
             crate::restore::restore(&p, snapshot, subvol, target, &host, *as_subvolume, *by_name)
+        }
+        Command::Cp {
+            snapshot,
+            sources,
+            dest,
+            host,
+            any_host,
+            force,
+            by_name,
+            no_owner,
+            ..
+        } => {
+            let p = loaded.clone().expect("profile loaded for this command");
+            let opts = crate::restore::CpOptions {
+                force: *force,
+                by_name: *by_name,
+                no_owner: *no_owner,
+            };
+            crate::restore::cp(
+                &p,
+                snapshot,
+                sources,
+                dest,
+                &host_filter(host, *any_host),
+                &opts,
+            )
         }
         Command::Ls {
             snapshot,

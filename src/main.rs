@@ -84,6 +84,7 @@ fn command_name(c: &Command) -> &'static str {
         Command::Backup { .. } => "backup",
         Command::Snapshots { .. } => "snapshots",
         Command::Restore { .. } => "restore",
+        Command::Cp { .. } => "cp",
         Command::Ls { .. } => "ls",
         Command::Dump { .. } => "dump",
         Command::Forget { .. } => "forget",

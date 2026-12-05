@@ -49,12 +49,23 @@ snapshots are deleted according to `keep_local`.
     rbtrfs snapshots
     rbtrfs ls latest /home
     rbtrfs dump latest /etc/fstab > fstab
+    sudo rbtrfs cp latest /etc/fstab /home/alice/notes ./out/
     sudo rbtrfs restore latest --subvol /home --target /mnt/restore
 
 `latest` is the newest backup from this host. To restore onto a different
 machine, use `--host OLDNAME` or `--any-host`.
 
-`restore` writes plain files. To get the original owners back, run it as root.
+Use `cp` to get back a few files or directories. It works like `cp -r`: the
+paths are copied into the destination directory under their own names, or, for
+a single path, to a new name (`rbtrfs cp latest /etc/fstab /tmp/fstab.old`). It
+writes nothing if a file would be overwritten, unless you add `--force`. As root
+it restores the owners; `--no-owner` leaves the copies owned by you.
+
+Use `restore` for a whole subvolume or directory tree. It writes the *contents*
+of `--subvol` directly into `--target` (`--subvol /home` gives
+`/mnt/restore/alice/...`) and overwrites files that are already there.
+
+`restore` and `cp` write plain files. To get the original owners back, run them as root.
 Owners are restored by numeric ID, or by user and group name with `--by-name`. The
 mode, owner and modification time of the restored directory itself, and of every
 subvolume mount point inside it, are put back as they were.

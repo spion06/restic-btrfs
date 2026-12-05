@@ -68,11 +68,11 @@ pub fn decode(description: Option<&str>) -> Roots {
         .unwrap_or_default()
 }
 
-/// Put `meta` on `dir`. Ownership is only set when running as root; with `by_name`
-/// the recorded user and group names are looked up here, falling back to the numeric
-/// ids when the name does not exist.
-pub fn apply(dir: &Path, meta: &RootMeta, by_name: bool) -> Result<()> {
-    if crate::is_root() {
+/// Put `meta` on `dir`. Ownership is only set when `chown` is true and running as
+/// root; with `by_name` the recorded user and group names are looked up here,
+/// falling back to the numeric ids when the name does not exist.
+pub fn apply(dir: &Path, meta: &RootMeta, chown: bool, by_name: bool) -> Result<()> {
+    if chown && crate::is_root() {
         let (mut uid, mut gid) = (meta.uid, meta.gid);
         if by_name {
             if let Some(u) = meta
@@ -161,7 +161,7 @@ mod tests {
             mtime_sec: 1_600_000_000,
             mtime_nsec: 123,
         };
-        apply(&sub, &meta, false).unwrap();
+        apply(&sub, &meta, true, false).unwrap();
         let got = capture(&sub).unwrap();
         assert_eq!(
             (got.mode, got.mtime_sec, got.mtime_nsec),

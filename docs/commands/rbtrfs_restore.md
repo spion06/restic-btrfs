@@ -1,8 +1,12 @@
 # rbtrfs restore
 
-Restore one subvolume from a backup.
+Restore a whole subvolume, or any path below one, from a backup.
 
-Writes the files recorded under `--subvol` into `--target`. Run it as root to restore ownership. With `--as-subvolume` the target is created as a new btrfs subvolume. Subvolumes that were nested inside the original come back as plain directories.
+Writes the *contents* of the recorded path `--subvol` directly into `--target`: `--subvol /home --target /mnt/r` gives `/mnt/r/alice/...`. If `--subvol` is a file, `--target` becomes that file. The target is created if it doesn't exist. Files that already exist in it are overwritten; files that are not in the backup are left alone.
+
+Run it as root to restore ownership. With `--as-subvolume` the target is created as a new btrfs subvolume. Subvolumes that were nested inside the original come back as plain directories.
+
+To copy out a few files or directories, or to make sure nothing is overwritten, use `rbtrfs cp`.
 
 ## Usage
 
@@ -26,11 +30,11 @@ Default: `default`
 
 ### `--subvol <SUBVOL>`
 
-Recorded path of the subvolume to restore, for example `/home`.
+Recorded path to restore: a subvolume such as `/home`, or any directory or file below one, such as `/home/alice/projects`.
 
 ### `--target <TARGET>`
 
-Directory to restore into.
+Directory to write the contents into (or the file to write, if `--subvol` is a file).
 
 ### `--host <HOST>`
 

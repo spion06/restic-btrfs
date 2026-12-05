@@ -1014,6 +1014,90 @@ fn ls_and_dump_read_a_snapshot() {
 }
 
 #[test]
+fn cp_copies_paths_and_refuses_to_overwrite() {
+    use std::os::unix::fs::PermissionsExt;
+    e2e!();
+    let fx = Fx::new("cp", &["@a", "@b"]);
+    let (a, b) = (&fx.mounts[0], &fx.mounts[1]);
+    fs::create_dir_all(a.join("notes/deep")).unwrap();
+    fs::write(a.join("notes/deep/n.txt"), b"note").unwrap();
+    fs::write(a.join("script.sh"), b"#!/bin/sh\n").unwrap();
+    fs::set_permissions(a.join("script.sh"), fs::Permissions::from_mode(0o750)).unwrap();
+    fs::write(b.join("other.txt"), b"from b").unwrap();
+    std::os::unix::fs::chown(a.join("notes/deep/n.txt"), Some(4321), Some(4321)).unwrap();
+    fx.ok(&["backup"]);
+    let (notes, script, other) = (a.join("notes"), a.join("script.sh"), b.join("other.txt"));
+    let s = |p: &Path| p.to_string_lossy().into_owned();
+
+    // several sources, from two subvolumes, into a directory under their own names
+    let out = fx.base().join("cp-out");
+    let dest = format!("{}/", out.display()); // the trailing slash creates it
+    let args = ["cp", "latest", &s(&notes), &s(&script), &s(&other), &dest];
+    fx.ok(&args);
+    assert_eq!(fs::read(out.join("notes/deep/n.txt")).unwrap(), b"note");
+    assert_eq!(fs::read(out.join("other.txt")).unwrap(), b"from b");
+    let mode = fs::metadata(out.join("script.sh"))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o7777, 0o750, "mode is kept");
+    let uid = |p: &Path| fs::metadata(p).unwrap().uid();
+    assert_eq!(
+        uid(&out.join("notes/deep/n.txt")),
+        4321,
+        "owner is kept as root"
+    );
+
+    // --no-owner leaves the copies owned by the caller
+    let mine = fx.base().join("cp-mine");
+    fx.ok(&["cp", "--no-owner", "latest", &s(&notes), &s(&mine)]);
+    assert_eq!(
+        uid(&mine.join("deep/n.txt")),
+        nix::unistd::getuid().as_raw()
+    );
+
+    // a single file to a new name
+    let renamed = fx.base().join("script.old");
+    fx.ok(&["cp", "latest", &s(&script), &s(&renamed)]);
+    assert_eq!(fs::read(&renamed).unwrap(), b"#!/bin/sh\n");
+
+    // the same copy again refuses, names the file, and changes nothing
+    fs::write(out.join("other.txt"), b"edited").unwrap();
+    let again = fx.run(&args);
+    assert!(!again.status.success(), "overwriting needs --force");
+    assert!(text(&again).contains("other.txt"), "{}", text(&again));
+    assert_eq!(fs::read(out.join("other.txt")).unwrap(), b"edited");
+
+    // --force puts the backed-up content back
+    let mut forced = args.to_vec();
+    forced.insert(1, "--force");
+    fx.ok(&forced);
+    assert_eq!(fs::read(out.join("other.txt")).unwrap(), b"from b");
+
+    // a file where the backup has a directory is refused even with --force
+    let clash = fx.base().join("cp-clash");
+    fs::create_dir_all(&clash).unwrap();
+    fs::write(clash.join("notes"), b"in the way").unwrap();
+    let out2 = fx.run(&["cp", "--force", "latest", &s(&notes), &s(&clash)]);
+    assert!(!out2.status.success(), "{}", text(&out2));
+    assert_eq!(fs::read(clash.join("notes")).unwrap(), b"in the way");
+
+    // a path missing from the backup fails before anything is written
+    let fresh = fx.base().join("cp-fresh");
+    let missing = a.join("nope");
+    let out3 = fx.run(&[
+        "cp",
+        "latest",
+        &s(&script),
+        &s(&missing),
+        &format!("{}/", fresh.display()),
+    ]);
+    assert!(!out3.status.success());
+    assert!(text(&out3).contains("nope"), "{}", text(&out3));
+    assert!(!fresh.join("script.sh").exists(), "nothing copied");
+}
+
+#[test]
 fn restore_as_subvolume_creates_a_real_subvolume() {
     e2e!();
     let fx = Fx::new("assubvol", &["@a"]);

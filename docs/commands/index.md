@@ -10,7 +10,8 @@ Every command also accepts `-c, --config <CONFIG>`.
 - [`rbtrfs status`](rbtrfs_status.md): Show the progress of a running backup and the result of the last backups.
 - [`rbtrfs init`](rbtrfs_init.md): Create the repository.
 - [`rbtrfs snapshots`](rbtrfs_snapshots.md): List the backups in the repository.
-- [`rbtrfs restore`](rbtrfs_restore.md): Restore one subvolume from a backup.
+- [`rbtrfs restore`](rbtrfs_restore.md): Restore a whole subvolume, or any path below one, from a backup.
+- [`rbtrfs cp`](rbtrfs_cp.md): Copy files and directories out of a backup, like `cp -r`.
 - [`rbtrfs ls`](rbtrfs_ls.md): List the contents of a backup.
 - [`rbtrfs dump`](rbtrfs_dump.md): Write one file from a backup to standard output.
 - [`rbtrfs forget`](rbtrfs_forget.md): Apply the retention policy to the repository.
