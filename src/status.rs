@@ -351,6 +351,153 @@ fn reap_stale_at(status: &Path, history: &Path, alive: impl Fn(u32) -> bool) -> 
 }
 
 // ---------------------------------------------------------------------------
+// Reading: what `rbtrfs status` and the tray show.
+
+/// Profiles that have a status or history file, sorted.
+pub fn known_profiles() -> Vec<String> {
+    let mut names = std::collections::BTreeSet::new();
+    let scan = |dir: PathBuf,
+                prefix: &str,
+                suffix: &str,
+                names: &mut std::collections::BTreeSet<String>| {
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            if n.starts_with('.') {
+                continue;
+            }
+            if let Some(stem) = n.strip_prefix(prefix).and_then(|n| n.strip_suffix(suffix)) {
+                if !stem.is_empty() {
+                    names.insert(stem.to_string());
+                }
+            }
+        }
+    };
+    scan(status_dir(), "", ".json", &mut names);
+    scan(state_dir(), "history-", ".jsonl", &mut names);
+    names.into_iter().collect()
+}
+
+/// Everything known about one profile's runs.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Overview {
+    pub profile: String,
+    /// The run in progress, if any.
+    pub running: Option<Status>,
+    /// The newest finished backup.
+    pub last_backup: Option<Record>,
+    /// When the newest backup that saved a snapshot (success or partial) finished.
+    pub last_success_at: Option<u64>,
+    /// Finished runs, newest first (at most 10).
+    pub recent: Vec<Record>,
+}
+
+impl Overview {
+    pub fn load(profile: &str) -> Result<Self> {
+        Ok(Self::from_parts(
+            profile,
+            read_status(profile)?,
+            read_history(profile)?,
+            pid_is_rbtrfs,
+        ))
+    }
+
+    /// `status` is the live file; a dead run in it that nobody has recorded yet is
+    /// shown as interrupted.
+    pub fn from_parts(
+        profile: &str,
+        status: Option<Status>,
+        mut history: Vec<Record>,
+        alive: impl Fn(u32) -> bool,
+    ) -> Self {
+        let mut running = None;
+        if let Some(s) = status {
+            if s.is_running(&alive) {
+                running = Some(s);
+            } else if !s.phase.is_final() {
+                history.push(s.effective(&alive).to_record());
+            }
+        }
+        let is_backup = |r: &&Record| r.command == "backup";
+        let last_backup = history.iter().rev().find(is_backup).cloned();
+        let last_success_at = history
+            .iter()
+            .rev()
+            .filter(is_backup)
+            .find(|r| matches!(r.outcome, Outcome::Success | Outcome::Partial))
+            .map(|r| r.finished_at);
+        let recent = history.iter().rev().take(10).cloned().collect();
+        Self {
+            profile: profile.to_string(),
+            running,
+            last_backup,
+            last_success_at,
+            recent,
+        }
+    }
+}
+
+/// `3m 12s`, `2h 5m`, `4d 3h`.
+pub fn duration(secs: u64) -> String {
+    let (d, h, m, s) = (secs / 86400, secs / 3600 % 24, secs / 60 % 60, secs % 60);
+    match (d, h, m) {
+        (0, 0, 0) => format!("{s}s"),
+        (0, 0, _) => format!("{m}m {s}s"),
+        (0, _, _) => format!("{h}h {m}m"),
+        _ => format!("{d}d {h}h"),
+    }
+}
+
+/// `backing up /home (2/4) — 37%, 1.2 GB of 3.3 GB`
+pub fn describe_running(s: &Status) -> String {
+    let mut out = s.phase.describe().to_string();
+    if s.command == "forget" && s.phase == Phase::Preparing {
+        out = "starting forget".into();
+    }
+    if let Some(p) = &s.part {
+        out.push_str(&format!(" {} ({}/{})", p.path, p.index, p.total));
+    }
+    if let Some(t) = &s.task {
+        match (t.kind, t.total) {
+            (TaskKind::Bytes, Some(total)) if total > 0 => out.push_str(&format!(
+                " — {}%, {} of {}",
+                (t.done.min(total) * 100 / total),
+                crate::dryrun::human(t.done),
+                crate::dryrun::human(total)
+            )),
+            (TaskKind::Bytes, _) => out.push_str(&format!(" — {}", crate::dryrun::human(t.done))),
+            (TaskKind::Counter, Some(total)) if total > 0 => out.push_str(&format!(
+                " — {} {}/{}",
+                t.title.trim_end_matches('.'),
+                t.done,
+                total
+            )),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// `succeeded 14m ago (took 41s), snapshot 3fa9c1d2` (without the command's name)
+pub fn describe_record(r: &Record, now: u64) -> String {
+    let mut out = format!(
+        "{} {} ago (took {})",
+        r.outcome.describe(),
+        duration(now.saturating_sub(r.finished_at)),
+        duration(r.finished_at.saturating_sub(r.started_at))
+    );
+    if let Some(id) = r.summary.as_ref().and_then(|s| s.merged_id.as_deref()) {
+        out.push_str(&format!(", snapshot {}", &id[..id.len().min(8)]));
+    }
+    if let Some(e) = &r.error {
+        out.push_str(&format!(": {}", e.lines().next().unwrap_or_default()));
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
 // The writer, for the running process.
 
 struct Reporter {
@@ -679,6 +826,65 @@ mod tests {
         // the status is final now, so a second pass adds nothing
         assert!(!reap_stale_at(&status, &history, |_| false).unwrap());
         assert_eq!(read_history_at(&history).unwrap().len(), 1);
+    }
+
+    fn record(command: &str, outcome: Outcome, finished_at: u64) -> Record {
+        let mut s = running(1);
+        s.command = command.into();
+        s.outcome = Some(outcome);
+        s.finished_at = Some(finished_at);
+        s.to_record()
+    }
+
+    #[test]
+    fn overview_picks_the_last_backup_and_last_success() {
+        let history = vec![
+            record("backup", Outcome::Success, 10),
+            record("forget", Outcome::Success, 11),
+            record("backup", Outcome::Partial, 20),
+            record("backup", Outcome::Failed, 30),
+            record("forget", Outcome::Failed, 31),
+        ];
+        let o = Overview::from_parts("default", None, history, |_| false);
+        assert!(o.running.is_none());
+        assert_eq!(o.last_backup.as_ref().unwrap().finished_at, 30);
+        assert_eq!(o.last_success_at, Some(20));
+        assert_eq!(o.recent.first().unwrap().finished_at, 31, "newest first");
+    }
+
+    #[test]
+    fn overview_shows_a_live_run_and_an_unrecorded_dead_one() {
+        let live = Overview::from_parts("default", Some(running(5)), vec![], |_| true);
+        assert_eq!(live.running.as_ref().unwrap().pid, 5);
+        assert!(live.recent.is_empty());
+
+        let dead = Overview::from_parts("default", Some(running(5)), vec![], |_| false);
+        assert!(dead.running.is_none());
+        assert_eq!(dead.last_backup.unwrap().outcome, Outcome::Interrupted);
+    }
+
+    #[test]
+    fn progress_is_described() {
+        let mut s = running(1);
+        s.task = Some(Task {
+            title: "backing up...".into(),
+            kind: TaskKind::Bytes,
+            done: 1_200_000_000,
+            total: Some(3_300_000_000),
+            id: 1,
+        });
+        assert_eq!(
+            describe_running(&s),
+            "backing up /home (2/3) — 36%, 1.2 GB of 3.3 GB"
+        );
+    }
+
+    #[test]
+    fn durations_read_naturally() {
+        assert_eq!(duration(5), "5s");
+        assert_eq!(duration(192), "3m 12s");
+        assert_eq!(duration(7500), "2h 5m");
+        assert_eq!(duration(4 * 86400 + 3 * 3600), "4d 3h");
     }
 
     #[test]

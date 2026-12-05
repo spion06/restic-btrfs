@@ -1337,6 +1337,16 @@ fn status_and_history_follow_runs() {
         "history names the merged snapshot"
     );
 
+    // `rbtrfs status` reads the same files, without the config
+    let shown: serde_json::Value =
+        serde_json::from_str(&fx.ok(&["--config", "/nonexistent.toml", "status", "--json"]))
+            .unwrap();
+    assert_eq!(shown[0]["profile"], "default", "{shown}");
+    assert!(shown[0]["running"].is_null());
+    assert_eq!(shown[0]["last_backup"]["outcome"], "success");
+    let text_out = fx.ok(&["status"]);
+    assert!(text_out.contains("last backup: succeeded"), "{text_out}");
+
     // the files are readable by everyone
     use std::os::unix::fs::PermissionsExt;
     let mode = fs::metadata(fx.status_dir().join("default.json"))

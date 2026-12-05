@@ -76,6 +76,7 @@ fn exit_code() -> u8 {
 fn command_name(c: &Command) -> &'static str {
     match c {
         Command::Discover { .. } => "discover",
+        Command::Status { .. } => "status",
         Command::Completions { .. } => "completions",
         Command::Man => "man",
         Command::Gendocs { .. } => "gendocs",

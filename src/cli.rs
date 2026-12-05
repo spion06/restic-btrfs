@@ -39,7 +39,9 @@ impl Cli {
     pub fn profile(&self) -> Result<Option<crate::config::Profile>> {
         use Command::*;
         match &self.command {
-            Discover { .. } | Completions { .. } | Man | Gendocs { .. } => Ok(None),
+            // status reads only the world-readable status files, never the config
+            // (which is usually root-only)
+            Discover { .. } | Completions { .. } | Man | Gendocs { .. } | Status { .. } => Ok(None),
             Backup { profile, .. }
             | Snapshots { profile, .. }
             | Restore { profile, .. }
@@ -96,6 +98,20 @@ pub enum Command {
         /// (`exclude_if_xattr`). Same as `report_excluded = true` in the profile.
         #[arg(long)]
         report_excluded: bool,
+    },
+    /// Show whether a backup is running, its progress, and how the last ones went.
+    ///
+    /// Reads the status that `backup` and `forget` write while they run
+    /// (`/run/rbtrfs-status`) and their run history (`/var/lib/rbtrfs`), so it
+    /// needs neither root nor the config file. It also shows runs started from a
+    /// systemd timer, a shell or the daemon.
+    Status {
+        /// Only this profile. By default every profile that has run.
+        #[arg(long)]
+        profile: Option<String>,
+        /// Print JSON instead of text.
+        #[arg(long)]
+        json: bool,
     },
     /// Create the repository.
     ///
@@ -272,6 +288,7 @@ impl Command {
                 | Command::Dump { .. }
                 | Command::Completions { .. }
                 | Command::Man
+                | Command::Status { .. }
         )
     }
 
@@ -292,7 +309,8 @@ impl Command {
             Command::Discover { .. }
             | Command::Completions { .. }
             | Command::Man
-            | Command::Gendocs { .. } => false,
+            | Command::Gendocs { .. }
+            | Command::Status { .. } => false,
             _ => mounts_repo,
         }
     }
@@ -307,6 +325,7 @@ pub fn run(cli: Cli, loaded: Option<crate::config::Profile>) -> Result<()> {
 
     match &cli.command {
         Command::Discover { json } => discover_cmd(*json),
+        Command::Status { profile, json } => status_cmd(profile.as_deref(), *json),
         Command::Completions { shell } => {
             let mut cmd = <Cli as clap::CommandFactory>::command();
             let mut buf = Vec::new();
@@ -457,6 +476,55 @@ fn confirm_unsafe(
     let mut line = String::new();
     input.read_line(&mut line)?;
     Ok(line.trim() == "yes")
+}
+
+fn status_cmd(profile: Option<&str>, json: bool) -> Result<()> {
+    use crate::status;
+    let profiles = match profile {
+        Some(p) => vec![p.to_string()],
+        None => status::known_profiles(),
+    };
+    let overviews = profiles
+        .iter()
+        .map(|p| status::Overview::load(p))
+        .collect::<Result<Vec<_>>>()?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&overviews)?);
+        return Ok(());
+    }
+    if overviews.is_empty() {
+        println!(
+            "no runs recorded yet (looked in {} and {})",
+            status::status_dir().display(),
+            status::state_dir().display()
+        );
+    }
+    let now = crate::runid::now_unix();
+    for o in &overviews {
+        println!("profile {}", o.profile);
+        match &o.running {
+            Some(s) => println!(
+                "  running:     {} (started {} ago, pid {})",
+                status::describe_running(s),
+                status::duration(now.saturating_sub(s.started_at)),
+                s.pid
+            ),
+            None => println!("  running:     no"),
+        }
+        match &o.last_backup {
+            Some(r) => println!("  last backup: {}", status::describe_record(r, now)),
+            None => println!("  last backup: none recorded"),
+        }
+        if let Some(at) = o.last_success_at {
+            if o.last_backup.as_ref().map(|r| r.finished_at) != Some(at) {
+                println!(
+                    "  last good:   {} ago",
+                    status::duration(now.saturating_sub(at))
+                );
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Write generated text to stdout; a closed pipe (`| head`) is not an error.
@@ -657,8 +725,19 @@ mod generated_docs {
             Command::Completions {
                 shell: clap_complete::Shell::Bash,
             },
+            Command::Status {
+                profile: None,
+                json: false,
+            },
         ] {
             assert!(!c.needs_root(None) && !c.needs_namespace(None));
         }
+    }
+
+    #[test]
+    fn status_does_not_load_the_config() {
+        let cli = Cli::try_parse_from(["rbtrfs", "--config", "/nonexistent/config.toml", "status"])
+            .unwrap();
+        assert!(cli.profile().unwrap().is_none());
     }
 }
