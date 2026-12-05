@@ -34,7 +34,9 @@ one restic snapshot containing `/`, `/home`, `/srv` and whatever else you chose.
 - Generates its own man page and shell completions
 
 btrfs can't snapshot several subvolumes atomically, so two files in different
-subvolumes may be a few milliseconds apart. Each file is consistent. Hooks
+subvolumes may be a few milliseconds apart. Each file is in the state it would be
+in after a sudden power loss: a file that a program was still writing, and had not
+yet flushed to disk, can be incomplete. Hooks
 let you run your own commands just before and after the snapshots are taken.
 
 ## Quick start

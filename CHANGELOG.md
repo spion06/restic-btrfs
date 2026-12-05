@@ -18,10 +18,12 @@ commit messages when a release is made; see [CONTRIBUTING.md](CONTRIBUTING.md#re
 - Daemon, status and tray; example units
 - Rewrite the daemon, status and tray docs for end users
 - Make the style consistent across all pages and the help text
+- Say what a snapshot holds for a file that is still being written
 
 ### Fixed
 
 - Show the daemon's profiles in rbtrfs status before their first run
+- Retry reading the repository index when a concurrent prune replaces it
 
 ## 0.1.2 - 2026-10-04
 
